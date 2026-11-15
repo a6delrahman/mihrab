@@ -61,6 +61,16 @@ if (args.has("--rebuild") || !existsSync(paths.db)) {
     process.exit(1);
   }
 } else console.log(`[1/4] Golden corpus found: ${paths.db}`);
+if (!existsSync(resolve(paths.parquet, "swiss_institutions.parquet"))) {
+  // The catalog step below registers it in DuckDB.
+  console.log(`      Building the Swiss directory with scripts/ingest_swiss_directory.py …`);
+  const r = spawnSync(python(), ["-I", resolve(root, "scripts/ingest_swiss_directory.py"), "--skip-duckdb"], {
+    stdio: "inherit",
+    cwd: root,
+    env: { ...process.env, MIHRAB_CORPUS_DIR: dir },
+  });
+  if (r.status !== 0) console.log("      ⚠️ The Swiss directory could not be built; Ask a Local Expert stays empty until it is.");
+}
 
 console.log("\n[2/4] Registering tables, ontology and BM25 indexes in DuckDB …");
 if (!args.has("--rebuild") && !args.has("--rebuild-catalog") && (await catalogCurrent(dir)))

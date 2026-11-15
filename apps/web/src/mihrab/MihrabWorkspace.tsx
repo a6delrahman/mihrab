@@ -7,6 +7,7 @@ import {
   Gauge,
   Monitor,
   Moon,
+  NotebookPen,
   RotateCcw,
   ShieldAlert,
   Square,
@@ -17,6 +18,7 @@ import {
   segment,
   type AskEvent,
   type ConversationTurn,
+  type NoteRef,
   type Lang,
   type LlmCatalog,
   type Persona,
@@ -27,12 +29,15 @@ import {
 import { readStorage, writeStorage } from "../kit/util";
 import { ask, fetchModels, fetchStatus, getConversation, locateNode } from "./api";
 import { CHATS_KEY, History } from "./History";
+import { ExpertFinderModal, type ExpertContext } from "./ExpertFinderModal";
 import { Answer } from "./Answer";
 import { ContextGraph } from "./ContextGraph";
 import { Inspector } from "./Inspector";
 import { STRINGS, personaEmoji, type Strings } from "./i18n";
 import { CitationPill, SourceCard } from "./sources";
 import { Library } from "./library/Library";
+import { Notebook, NoteComposerProvider, useNoteComposer } from "./Notebook";
+import { PrayerClock } from "./PrayerClock";
 import { VoiceButton } from "./voice";
 import "../styles/mihrab-theme.css";
 import "./mihrab.css";
@@ -71,7 +76,18 @@ const fromSaved = (t: ConversationTurn): Turn => ({
   error: t.error,
   stopped: t.status === "stopped",
 });
+// What an email to a local expert carries: the question and the sources the
+// answer cited (verses, hadith and commentary), by title and node id.
+function expertContext(turn: Turn | undefined): ExpertContext | null {
+  if (!turn) return null;
+  const ids = turn.done?.citations.valid ?? citedIds(turn.answer);
+  return {
+    question: turn.question,
+    sources: ids.filter((id) => turn.sources[id] && turn.sources[id].type !== "Category").map((id) => ({ id, title: turn.sources[id].title })),
+  };
+}
 const CHAT_PATH = /^\/mihrab\/c\/([0-9a-f-]{36})(?:\/|$)/;
+const NOTE_PATH = /^\/mihrab\/notebook\/([0-9a-f-]{36})(?:\/|$)/;
 type ThemePref = "system" | "light" | "dark";
 const key = (c: Choice) => `${c.provider}|${c.model}`;
 const PRIMARY = new Set(["Ayah", "HadeethEncItem", "CanonicalHadith"]);
@@ -172,6 +188,9 @@ export default function MihrabWorkspace() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const onLibrary = /^\/mihrab\/library(\/|$)/.test(location.pathname);
+  const onNotebook = /^\/mihrab\/notebook(\/|$)/.test(location.pathname);
+  const noteId = NOTE_PATH.exec(location.pathname)?.[1] ?? null;
+  const view = onLibrary ? "library" : onNotebook ? "notebook" : "ask";
   // The saved conversation in the address, and the one the turns on screen
   // belong to (null for a new chat). They differ only while one loads.
   const urlChat = CHAT_PATH.exec(location.pathname)?.[1] ?? null;
@@ -191,10 +210,10 @@ export default function MihrabWorkspace() {
     setChatError(null);
     navigate("/mihrab");
   }
-  // Open the conversation in the address (the Library and the Ask view share
-  // the page, so only Ask-view addresses switch it).
+  // Open the conversation in the address (the Library, the notebook and the
+  // Ask view share the page, so only Ask-view addresses switch it).
   useEffect(() => {
-    if (onLibrary || urlChat === shown.current) return;
+    if (view !== "ask" || urlChat === shown.current) return;
     if (!urlChat) {
       shown.current = null;
       setTurns([]);
@@ -225,7 +244,7 @@ export default function MihrabWorkspace() {
       // quick switch) must run again next time, not count as shown.
       if (!settled) shown.current = previous;
     };
-  }, [urlChat, onLibrary]);
+  }, [urlChat, view]);
   // From the Library: ask in the chat view, in the conversation already open.
   const askFromLibrary = (question: string) => {
     navigate(chatPath());
@@ -235,6 +254,8 @@ export default function MihrabWorkspace() {
     locateNode(id, lang)
       .then((at) => navigate(`/mihrab/library/${at.book}/${at.chapter}?at=${encodeURIComponent(id)}`))
       .catch(() => {});
+  const openNoteRef = (r: NoteRef) =>
+    r.kind === "node" ? openInLibrary(r.id) : r.conversationId && navigate(`/mihrab/c/${r.conversationId}`);
 
   const models = useQuery({ queryKey: ["mihrab-models"], queryFn: fetchModels, staleTime: 60_000 });
   const status = useQuery({ queryKey: ["mihrab-status"], queryFn: fetchStatus, staleTime: 60_000 });
@@ -270,6 +291,8 @@ export default function MihrabWorkspace() {
   }, []);
 
   const busy = turns.some((x) => ["retrieving", "reasoning", "answering"].includes(x.phase));
+  // Ask a Local Expert: open, and the answer whose question an email carries.
+  const [experts, setExperts] = useState<{ open: boolean; context: ExpertContext | null }>({ open: false, context: null });
   const active = turns.find((x) => x.id === activeId) || turns.at(-1);
   const cited = useMemo(() => new Set(active ? citedIds(active.answer) : []), [active?.answer]);
 
@@ -335,6 +358,7 @@ export default function MihrabWorkspace() {
 
   return (
     <div className="mh-root" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
+      <NoteComposerProvider lang={lang} t={t} onOpenNote={(id) => navigate(`/mihrab/notebook/${id}`)}>
       <header className="mh-top">
         <a
           className="mh-brand"
@@ -352,12 +376,17 @@ export default function MihrabWorkspace() {
           </span>
         </a>
         <nav className="mh-nav" aria-label="Mihrab">
-          <button type="button" className={onLibrary ? "" : "is-on"} aria-current={onLibrary ? undefined : "page"} onClick={() => navigate("/mihrab")}>
-            {t.navAsk}
-          </button>
-          <button type="button" className={onLibrary ? "is-on" : ""} aria-current={onLibrary ? "page" : undefined} onClick={() => navigate("/mihrab/library")}>
-            {t.navLibrary}
-          </button>
+          {(
+            [
+              ["ask", t.navAsk, chatPath()],
+              ["library", t.navLibrary, "/mihrab/library"],
+              ["notebook", t.navNotebook, "/mihrab/notebook"],
+            ] as const
+          ).map(([v, label, to]) => (
+            <button key={v} type="button" className={view === v ? "is-on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => view !== v && navigate(to)}>
+              {label}
+            </button>
+          ))}
         </nav>
         <div className="mh-seg" role="radiogroup" aria-label="Persona">
           {(["explorer", "scholar"] as const).map((p) => (
@@ -374,6 +403,16 @@ export default function MihrabWorkspace() {
           ))}
         </div>
         <ModelPicker catalog={models.data} choice={choice} onChange={setChoice} stats={choice ? stats[key(choice)] : undefined} t={t} />
+        <PrayerClock lang={lang} t={t} />
+        <button
+          type="button"
+          className="mh-expert-btn"
+          title={t.askExpert}
+          aria-label={`${t.askExpert} (CH)`}
+          onClick={() => setExperts({ open: true, context: expertContext(turns.find((x) => x.id === activeId) || turns.at(-1)) })}
+        >
+          <span aria-hidden>🕌</span> <span className="mh-expert-btn__label">{t.askExpert}</span> <small>(CH)</small>
+        </button>
         <button
           className="mh-icon-btn"
           aria-label={`${t.theme}: ${theme}`}
@@ -385,8 +424,11 @@ export default function MihrabWorkspace() {
       </header>
 
       {onLibrary && <Library lang={lang} t={t} onAsk={askFromLibrary} />}
+      {onNotebook && (
+        <Notebook noteId={noteId} lang={lang} t={t} onOpenNote={(id) => navigate(id ? `/mihrab/notebook/${id}` : "/mihrab/notebook")} onOpenRef={openNoteRef} />
+      )}
       {/* Kept mounted while reading, so an answer keeps streaming. */}
-      <main className={`mh-canvas ${historyOpen ? "has-history" : "has-rail"}`} hidden={onLibrary}>
+      <main className={`mh-canvas ${historyOpen ? "has-history" : "has-rail"}`} hidden={view !== "ask"}>
         <History
           activeId={urlChat}
           open={historyOpen}
@@ -447,6 +489,8 @@ export default function MihrabWorkspace() {
                 busy={busy}
                 t={STRINGS[turn.lang]}
                 persona={turn.persona}
+                onFindExpert={() => setExperts({ open: true, context: expertContext(turn) })}
+                conversationId={urlChat}
               />
             ))}
             <div ref={endRef} />
@@ -518,6 +562,14 @@ export default function MihrabWorkspace() {
           </div>
         </aside>
       </main>
+      <ExpertFinderModal
+        open={experts.open}
+        onClose={() => setExperts({ open: false, context: null })}
+        lang={lang}
+        t={t}
+        context={experts.context}
+      />
+      </NoteComposerProvider>
     </div>
   );
 }
@@ -532,9 +584,12 @@ function TurnView(props: {
   onAskAgain: (c: Choice) => void;
   busy: boolean;
   persona: Persona;
+  onFindExpert: () => void;
+  conversationId: string | null;
   t: Strings;
 }) {
   const { turn, t } = props;
+  const composer = useNoteComposer();
   const showArabic = turn.persona === "scholar" || turn.lang === "ar";
   // Every cited verse and hadith is shown verbatim, whether or not the model
   // placed a quote card for it.
@@ -568,7 +623,7 @@ function TurnView(props: {
           </span>
         )}
       </div>
-      {turn.fatwa && (
+      {turn.fatwa && !turn.done && (
         <div className="mh-fatwa" role="note">
           <ShieldAlert size={18} aria-hidden />
           <div>
@@ -605,6 +660,27 @@ function TurnView(props: {
           </div>
         </section>
       )}
+      {d?.escalation?.requiresHumanScholar && (
+        <aside className="mh-escalation" role="note">
+          <span className="mh-escalation__icon" aria-hidden>
+            🕌
+          </span>
+          <div>
+            <strong>{t.escalationTitle}</strong>
+            <p>{d.escalation.reason || t.escalationDefault}</p>
+          </div>
+          <button
+            type="button"
+            className="mh-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onFindExpert();
+            }}
+          >
+            {t.findExpert}
+          </button>
+        </aside>
+      )}
       {d && (d.citations.unknown.length > 0 || d.verbatim.length > 0) && (
         <div className="mh-guards">
           {d.citations.unknown.length > 0 && (
@@ -632,6 +708,23 @@ function TurnView(props: {
             {d.usage.firstTokenMs !== null && ` · ${t.firstToken} ${(d.usage.firstTokenMs / 1000).toFixed(1)}s`}
             {d.usage.promptTokens !== null && ` · ${fmtTokens(d.usage.promptTokens)}→${fmtTokens(d.usage.completionTokens)} ${t.tokens}`}
           </span>
+          {composer && (
+            <button
+              type="button"
+              className="mh-linklike"
+              onClick={(e) => {
+                e.stopPropagation();
+                // The chat, and the verses and hadith the answer cited.
+                const ids = (d.citations.valid ?? citedIds(turn.answer)).filter((id) => turn.sources[id] && PRIMARY.has(turn.sources[id].type));
+                composer.open([
+                  { kind: "chat", conversationId: props.conversationId, question: turn.question.slice(0, 2000) },
+                  ...ids.slice(0, 4).map((id): NoteRef => ({ kind: "node", id, title: turn.sources[id].title.slice(0, 300) })),
+                ]);
+              }}
+            >
+              <NotebookPen size={13} /> {t.addNote}
+            </button>
+          )}
           {props.current && key(props.current) !== key(turn.choice) && (
             <button
               type="button"

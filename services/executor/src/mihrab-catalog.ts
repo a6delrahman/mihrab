@@ -31,7 +31,8 @@ export const CORPUS_TABLES = [
   "graph_edges",
 ] as const;
 // Tables registered when present (corpora built before they existed lack them).
-export const OPTIONAL_TABLES = ["collection_books"] as const;
+// swiss_institutions: the "Ask a Local Expert" directory (scripts/ingest_swiss_directory.py).
+export const OPTIONAL_TABLES = ["collection_books", "swiss_institutions"] as const;
 export const STEMMERS: Record<Lang, string> = {
   en: "english",
   de: "german",
@@ -178,7 +179,7 @@ export async function buildCatalog(
     for (const t of OPTIONAL_TABLES) {
       const file = resolve(p.parquet, t + ".parquet");
       if (!existsSync(file)) {
-        log(`  (no ${t}.parquet: run python3 scripts/ingest_ring1.py --books-only)`);
+        log(`  (no ${t}.parquet yet: ${t === "swiss_institutions" ? "python3 scripts/ingest_swiss_directory.py" : "python3 scripts/ingest_ring1.py --books-only"})`);
         continue;
       }
       await c.run(`CREATE OR REPLACE TABLE ${t} AS SELECT * FROM read_parquet(${lit(file)})`);
@@ -222,7 +223,9 @@ export async function buildCatalog(
       UNION ALL SELECT node_id, 'TafsirEntry', author_name || ' on ' || ayah_key FROM tafsir_entries
       UNION ALL SELECT node_id, 'HadeethEncItem', title_en FROM hadeethenc_items
       UNION ALL SELECT node_id, 'CanonicalHadith', collection || ' ' || hadith_number FROM canonical_hadiths
-      UNION ALL SELECT node_id, 'Category', name FROM categories`);
+      UNION ALL SELECT node_id, 'Category', name FROM categories${
+        tables.swiss_institutions !== undefined ? "\n      UNION ALL SELECT node_id, 'SwissInstitution', name FROM swiss_institutions" : ""
+      }`);
     await c.run(`CREATE OR REPLACE TABLE mihrab_edges AS
       SELECT source_id, target_id, edge_type,
         coalesce(json_extract_string(metadata, '$.coverage'), 'direct') AS coverage

@@ -13,6 +13,7 @@ import {
   ListTree,
   Maximize,
   MessageCircleQuestion,
+  NotebookPen,
   Search,
   Settings2,
   Sparkles,
@@ -31,6 +32,7 @@ import { readStorage, writeStorage } from "../../kit/util";
 import { fetchBooks, fetchChapter, searchBook } from "../api";
 import type { Strings } from "../i18n";
 import { GradeBadge } from "../sources";
+import { useNoteComposer } from "../Notebook";
 import { VoiceButton } from "../voice";
 import {
   readBookmarks,
@@ -135,6 +137,7 @@ function Shelf({ lang, t }: Props) {
 function ItemActions(props: { source: SourceNode; book: string; chapter: string; t: Strings; onAsk: (q: string) => void }) {
   const marks = useStore(readBookmarks);
   const marked = marks.some((m) => m.id === props.source.node_id);
+  const composer = useNoteComposer();
   return (
     <div className="mh-read-actions">
       <button
@@ -149,6 +152,16 @@ function ItemActions(props: { source: SourceNode; book: string; chapter: string;
       <button type="button" title={props.t.askAbout} aria-label={props.t.askAbout} onClick={() => props.onAsk(props.t.explainPrompt(props.source.title))}>
         <MessageCircleQuestion size={15} />
       </button>
+      {composer && (
+        <button
+          type="button"
+          title={props.t.addNote}
+          aria-label={props.t.addNote}
+          onClick={() => composer.open([{ kind: "node", id: props.source.node_id, title: props.source.title.slice(0, 300) }])}
+        >
+          <NotebookPen size={15} />
+        </button>
+      )}
     </div>
   );
 }

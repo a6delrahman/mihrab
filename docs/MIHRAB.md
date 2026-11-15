@@ -1,6 +1,6 @@
 # Mihrab (مِحْرَاب)
 
-Mihrab is a grounded Islamic knowledge workspace built into this Helix Foundry checkout. It answers questions from a fixed corpus, the **Ring 1 golden corpus**, through mandatory multi-hop graph retrieval. Every statement cites the node it rests on, and Qur'an and hadith texts are always shown verbatim from the corpus, never written by a model.
+Mihrab is a grounded Islamic knowledge workspace built into this Helix Foundry checkout. It answers questions from a fixed corpus, the **Ring 1 golden corpus**, by following the links between sources (verse → commentary → hadith → topic) before any model is called; the code calls this multi-hop graph retrieval, and the app calls it the **source map**. Every statement cites the node it rests on, and Qur'an and hadith texts are always shown verbatim from the corpus, never written by a model.
 
 Open it at **http://localhost:5173/mihrab** (development) or **http://localhost:3001/mihrab** (Docker).
 
@@ -55,6 +55,22 @@ Build an embedder's vectors with `pnpm mihrab:seed --embed-provider azure_foundr
 
 `pnpm mihrab:eval [--misses]` scores Stage 1 on `scripts/mihrab_eval_set.json`: 46 questions in English, German and Arabic, each with the nodes it should find. It reports BM25 alone, and each built embedder alone and fused with BM25, as Hit@3, Hit@10, MRR and recall (overall and per language). A Tafsir passage that explains a gold ayah counts as finding it, because Stage 2 brings the ayah along. `--misses` lists what each setup failed to find. Extend the set when you change retrieval; it is a small, hand-checked set, so treat differences of one or two questions as noise.
 
+## Swiss directory (Ask a Local Expert)
+
+`python3 scripts/ingest_swiss_directory.py` builds `swiss_institutions`: 12 curated federations, chaplaincies and institutes plus named mosques from OpenStreetMap. Canton, city and postcode missing in OpenStreetMap are filled from the coordinates with Nominatim; the results are cached in `data/ring1_golden_corpus/cache/nominatim.json`.
+
+- **Output.** It writes Parquet and JSONL and registers the table in `ring1_knowledge.duckdb`, and a catalog rebuild keeps it.
+- **While the app runs.** Use `--skip-duckdb` while the app has the database open, then stop the app for the moment `--register-only` takes.
+- **Accuracy.** OpenStreetMap entries are tier `osm_community`, with assumed languages (de, fr, ar). The curated entries' contact details come from the script as written and have not been checked against the organisations.
+
+### In the app
+
+- **Opening the finder.** **🕌 Ask a Local Expert (CH)** in the top bar opens the finder, as does the banner under an answer that needs a human scholar.
+- **Finding someone.** Search by PLZ or city (every word must match, accents ignored), use **📍 Near me** (the browser's location, sent only to this computer's API), or filter by type and by "only with contact details".
+- **Contacting them.** Each card offers Call (`tel:`), Website, and **Email my question** (`mailto:`). The email is pre-filled in the interface language with the question and the answer's cited sources and node ids, and opens in the person's own mail app. Mihrab sends nothing.
+- **When the banner appears.** The model sets `"requires_human_scholar"` and `"escalation_reason"` in a `<mihrab_meta>` line at the end of its reply, which the server removes from the stream and reports in the `done` event as `escalation`. When a model omits the line, the personal-ruling detector decides instead (`source: "detector"`).
+- **The API.** `GET /api/experts/switzerland?lat=&lon=&q=&type=&only_with_contact=` sorts by Haversine `distance_km` when coordinates are given; otherwise curated entries come first, then by city.
+
 ## Library
 
 **Library** in the top bar (`/mihrab/library`) has six books: the Qur'an (by surah), Tafsir Ibn Kathir (by surah, each passage beside the verses it covers), HadeethEnc (by subject), and Sahih al-Bukhari, Sahih Muslim and an-Nawawi's Forty (by book).
@@ -77,6 +93,31 @@ The Ask view's sidebar lists saved chats, newest first, grouped by day. You can 
 - **Context.** For a saved chat, the server gives the model the last three finished turns, read from the store. A follow-up that is short or refers back ("…about its virtue?") is searched together with the previous question.
 
 API: `GET /api/mihrab/conversations?q=`, `GET /api/mihrab/conversations/:id`, `PATCH /api/mihrab/conversations/:id` (`{ title }`), `DELETE /api/mihrab/conversations/:id`. `POST /api/mihrab/ask` takes an optional `conversationId`, and its first event is `conversation` (`{ id, title, created }`).
+
+## Source map and connections
+
+The Ask view's right-hand pane has two tabs. **Source map** draws everything found for the selected answer, in columns: what the search found directly, what those sources link to, and the surahs and topics they belong to. **Source inspector** shows one source verbatim, and above it a **Connections** graph: the source in the middle and its direct links around it (the commentary that explains it, the verses it cites, its surah or topic). Click a card to open that source. A source with more than 24 links shows the first 24, explaining links first, and says how many more there are.
+
+## Notebook
+
+**Notebook** (`/mihrab/notebook`) keeps your own notes on what you read or learned. Start one with **New note**, or with **Add note** on a verse or hadith in the Library, in the Source inspector, or under an answer. A note from an answer links to the chat and to up to four verses and hadith the answer cited. Links open the source in the Library, or the chat.
+
+- Notes save on their own as you type (after a short pause, and when you leave the note). Untitled notes are named after their first line.
+- The body has a microphone, like every other text field.
+- Search covers titles, text and the titles of linked sources.
+- Notes are stored beside the chat history in Foundry's store (the `mihrab` scope in HelixDB), so they are in Foundry's backups.
+
+API: `GET /api/mihrab/notes?q=`, `POST /api/mihrab/notes` (`{ title?, body, refs }`), `GET`, `PATCH` (any of `title`, `body`, `refs`; fields left out are kept) and `DELETE /api/mihrab/notes/:id`. A ref is `{ kind: "node", id, title }` or `{ kind: "chat", conversationId, question }`.
+
+## Prayer times
+
+The clock in the top bar shows the time where you are, the next prayer and how long until it. Open it to choose your place: every Swiss cantonal capital and the larger towns, **Other city…** (any city and country), or **My location** (the browser asks first). The panel lists Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha, and the Hijri date. After Isha it shows tomorrow's Fajr. The choices are kept in the browser (`mihrab.prayer`).
+
+- **Source.** Times come from the AlAdhan API (api.aladhan.com, run by Islamic Network), a free and widely used public service, through `GET /api/prayer-times`. The server asks AlAdhan once per place, day and method and keeps the answer for 12 hours. Only the place's coordinates, or the city and country, are sent.
+- **Method.** Muslim World League is the default. You can choose UOIF (France), Diyanet (Türkiye, which many Swiss Turkish mosques follow), ISNA, Egypt, Umm al-Qura or Moonsighting Committee, and the Hanafi Asr time.
+- **Caveat.** Calculated times can differ from a mosque's own timetable by a few minutes, especially Fajr and Isha in summer at Swiss latitudes. The panel says so: where a mosque publishes a timetable, follow it.
+
+API: `GET /api/prayer-times?lat=&lon=&tz=` or `?city=&country=`, plus optional `method` (3, 12, 13, 2, 5, 4 or 15), `school` (`standard` or `hanafi`) and `date` (`YYYY-MM-DD`). It returns `{ date, timezone, timings, hijri, method, school, location, source }`, or 502 when AlAdhan cannot be reached.
 
 ## Voice input
 
@@ -138,8 +179,8 @@ HadeethEnc items carry their own grade. The canonical collections source (`fawaz
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
 | GET `/api/llm/models`        | `{ providers: [{ id, available, reason?, models }], default }`                                       |
 | GET `/api/mihrab/status`     | Corpus counts, vector index, ontology                                                                |
-| GET `/api/mihrab/nodes/:id`  | `{ source, neighbors }`, verbatim                                                                    |
+| GET `/api/mihrab/nodes/:id`  | `{ source, neighbors, nodes, more }`: the source verbatim and up to 24 direct links                  |
 | POST `/api/mihrab/retrieve`  | `{ question, lang?, persona }` → trace, sources, context (no model)                                  |
 | POST `/api/mihrab/ask`       | `{ question, lang?, persona, provider, model, history? }` → server-sent events: `retrieval`, `phase`, `token`, `done` (usage, citation check, verbatim spans), `error` |
 
-These routes are not workspace-scoped (the corpus is read-only and shared) but are subject to Foundry's host and origin checks.
+Notes, chats and prayer times are described in their sections above. These routes are not workspace-scoped (the corpus is read-only and shared) but are subject to Foundry's host and origin checks.

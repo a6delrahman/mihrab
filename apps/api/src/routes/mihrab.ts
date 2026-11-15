@@ -6,6 +6,8 @@
 //   POST /api/mihrab/retrieve     the three retrieval stages, without a model
 //   POST /api/mihrab/ask          retrieval, then the model's answer as server-sent events
 //   GET/PATCH/DELETE /api/mihrab/conversations[/:id]   chat history
+//   GET/POST/PATCH/DELETE /api/mihrab/notes[/:id]       notebook
+//   GET  /api/experts/switzerland  ·  GET /api/prayer-times
 //
 // The corpus is read-only and the same for every workspace, so these routes
 // are not workspace-scoped; app.ts's host and origin checks still apply.
@@ -15,6 +17,8 @@ import {
   AskSchema,
   LANGS,
   NODE_ID,
+  NoteInputSchema,
+  NotePatchSchema,
   RenameSchema,
   detectLang,
   isPersonalRuling,
@@ -28,9 +32,12 @@ import { LLMProviderRouter } from "../services/llmProviderRouter.js";
 import { MihrabCorpus } from "../services/mihrabCorpus.js";
 import { MihrabRetriever } from "../services/mihrabRetriever.js";
 import { MihrabLibrary } from "../services/mihrabLibrary.js";
-import { buildMessages, checkCitations, verbatimSpans } from "../services/mihrabPrompt.js";
+import { MetaFilter, buildMessages, checkCitations, verbatimSpans } from "../services/mihrabPrompt.js";
 import { embedderFromEnv } from "../../../../services/executor/src/mihrab-vectors.js";
 import { MihrabHistory } from "../services/mihrabHistory.js";
+import { MihrabNotes } from "../services/mihrabNotes.js";
+import { registerExpertRoutes } from "./experts.js";
+import { registerPrayerRoutes } from "./prayer.js";
 import type { Store } from "../store.js";
 
 export type MihrabDeps = {
@@ -64,6 +71,8 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
     return chats;
   };
   app.addHook("onClose", async () => corpus.close());
+  registerExpertRoutes(app, corpus);
+  registerPrayerRoutes(app);
   const langOf = (q: any) => z.enum(LANGS).catch("en").parse(q?.lang);
 
   // ---------- Library ----------
@@ -108,6 +117,23 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
     const lang = b.lang ?? detectLang(b.question);
     const r = await retriever.retrieve({ ...b, lang });
     return { lang, ...r };
+  });
+
+  // ---------- Notebook ----------
+  const notes = store ? new MihrabNotes(store) : undefined;
+  const needNotes = () => {
+    assert(notes, "The notebook is not available on this server", 501);
+    return notes;
+  };
+  app.get("/api/mihrab/notes", async (req: any) =>
+    needNotes().list(typeof req.query.q === "string" ? req.query.q.slice(0, 200) : undefined),
+  );
+  app.get("/api/mihrab/notes/:id", async (req: any) => needNotes().get(String(req.params.id)));
+  app.post("/api/mihrab/notes", async (req) => needNotes().create(NoteInputSchema.parse(req.body)));
+  app.patch("/api/mihrab/notes/:id", async (req: any) => needNotes().update(String(req.params.id), NotePatchSchema.parse(req.body)));
+  app.delete("/api/mihrab/notes/:id", async (req: any) => {
+    await needNotes().remove(String(req.params.id));
+    return { ok: true };
   });
 
   // ---------- Chat history ----------
@@ -185,6 +211,13 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
       reasoning = false,
       done: DoneInfo | null = null,
       failure: string | undefined;
+    // The <mihrab_meta> line is taken out of the stream and read at the end.
+    const meta = new MetaFilter();
+    const emit = (text: string) => {
+      if (!text) return;
+      answer += text;
+      send({ type: "token", text });
+    };
     try {
       if (conversation) send({ type: "conversation", id: conversation.id, title: conversation.title, created });
       send({ type: "retrieval", trace: r.trace, sources: r.sources, fatwaSensitive });
@@ -209,8 +242,7 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
             firstTokenMs = Date.now() - started;
             send({ type: "phase", phase: "answering" });
           }
-          answer += part.text;
-          send({ type: "token", text: part.text });
+          emit(meta.push(part.text));
         } else if (part.type === "thinking") {
           if (!reasoning) send({ type: "phase", phase: "reasoning" });
           reasoning = true;
@@ -219,8 +251,13 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
           completionTokens = part.completionTokens;
         }
       }
+      emit(meta.flush());
+      const said = meta.escalation;
       done = {
         type: "done",
+        escalation: said
+          ? { ...said, source: "model" }
+          : { requiresHumanScholar: fatwaSensitive, reason: "", source: "detector" },
         usage: { promptTokens, completionTokens, latencyMs: Date.now() - started, firstTokenMs },
         citations: checkCitations(answer, new Set(Object.keys(r.sources))),
         verbatim: verbatimSpans(answer, r.sources),

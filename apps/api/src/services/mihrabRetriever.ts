@@ -240,6 +240,8 @@ export function toSource(type: NodeType, r: Row, lang: Lang): SourceNode {
       };
     case "Category":
       return { ...base, title: r.name, meta: {} };
+    case "SwissInstitution":
+      return { ...base, title: r.name, meta: { city: r.city, canton: r.canton, type: r.institution_type } };
     case "Surah":
       return {
         ...base,
@@ -604,18 +606,40 @@ export class MihrabRetriever {
     return out;
   }
 
-  async node(id: string, lang: Lang): Promise<{ source: SourceNode; neighbors: TraceEdge[] } | null> {
+  async node(
+    id: string,
+    lang: Lang,
+  ): Promise<{ source: SourceNode; neighbors: TraceEdge[]; nodes: { id: string; type: NodeType; label: string }[]; more: number } | null> {
     const [row] = await this.corpus.query(`SELECT node_type FROM mihrab_nodes WHERE node_id = $id`, { id });
     if (!row) return null;
     const type = row.node_type as NodeType;
     const r = (await this.records([id], type)).get(id)!;
+    // Its direct links, the explaining ones first: a category or a much-cited
+    // verse can have hundreds, so a readable number are shown.
+    const [{ n }] = await this.corpus.query(
+      "SELECT count(*) AS n FROM mihrab_edges WHERE source_id = $id OR target_id = $id",
+      { id },
+    );
     const neighbors = (
       await this.corpus.query(
-        `SELECT source_id, target_id, edge_type, coverage FROM mihrab_edges WHERE source_id = $id OR target_id = $id LIMIT 60`,
+        `SELECT source_id, target_id, edge_type, coverage FROM mihrab_edges WHERE source_id = $id OR target_id = $id
+         ORDER BY CASE edge_type WHEN 'EXPLAINS_AYAH' THEN 0 WHEN 'BELONGS_TO_SURAH' THEN 1 WHEN 'IN_CATEGORY' THEN 2 ELSE 3 END,
+           coverage, source_id, target_id
+         LIMIT 24`,
         { id },
       )
     ).map((e) => ({ from: e.source_id, to: e.target_id, type: e.edge_type, coverage: e.coverage }));
-    return { source: toSource(type, r, lang), neighbors };
+    const others = [...new Set(neighbors.map((e) => (e.from === id ? e.to : e.from)))];
+    const nodes = others.length
+      ? (
+          await this.corpus.query("SELECT node_id, node_type, label FROM mihrab_nodes WHERE node_id = ANY($ids)", {
+            ids: this.corpus.ids(others),
+          })
+        )
+          .map((x) => ({ id: x.node_id as string, type: x.node_type as NodeType, label: x.label as string }))
+          .sort((a, b) => others.indexOf(a.id) - others.indexOf(b.id))
+      : [];
+    return { source: toSource(type, r, lang), neighbors, nodes, more: Math.max(0, Number(n) - neighbors.length) };
   }
 }
 

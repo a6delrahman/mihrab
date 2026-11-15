@@ -16,7 +16,9 @@ export type NodeType =
   | "TafsirEntry"
   | "HadeethEncItem"
   | "CanonicalHadith"
-  | "Category";
+  | "Category"
+  // A Swiss federation, chaplaincy, institute or mosque ("Ask a Local Expert").
+  | "SwissInstitution";
 export type EdgeType =
   | "BELONGS_TO_SURAH"
   | "EXPLAINS_AYAH"
@@ -70,14 +72,21 @@ export const NODE_TYPES: Record<
     fields: ["node_id", "name"],
     immutable: [],
   },
+  SwissInstitution: {
+    table: "swiss_institutions",
+    prefix: "inst",
+    fields: ["node_id", "name", "institution_type", "canton", "city", "postal_code", "street_address", "latitude", "longitude", "phone", "email", "website", "languages", "umbrella_affiliation", "services_offered", "verified_tier"],
+    immutable: [],
+  },
 };
-// The five tables the brief names as Ring 1's core.
+// The six tables the specification names as Ring 1's core.
 export const CORE_TABLES = [
   "quran_ayahs",
   "tafsir_entries",
   "hadeethenc_items",
   "canonical_hadiths",
   "graph_edges",
+  "swiss_institutions",
 ] as const;
 
 export const EDGE_TYPES: Record<EdgeType, { from: NodeType; to: NodeType }> = {
@@ -194,7 +203,7 @@ export const AskSchema = z.object({
   // Continue a saved conversation; without it the answer starts a new one.
   conversationId: z.string().uuid().optional(),
   lang: z.enum(LANGS).optional(),
-  persona: z.enum(PERSONAS).default("explorer"),
+  persona: z.preprocess((v) => (v === "deep_dive" ? "scholar" : v), z.enum(PERSONAS)).default("explorer"),
   provider: z.enum(PROVIDERS),
   model: z.string().min(1).max(200),
   history: z
@@ -293,6 +302,10 @@ export type AskEvent =
       citations: { valid: string[]; unknown: string[] };
       // Primary text the model wrote into its prose instead of a source card.
       verbatim: { node_id: string; text: string }[];
+      // Whether to point the asker to a local scholar or chaplain (rule 5):
+      // from the model's metadata, or the personal-ruling detector when the
+      // model gave none.
+      escalation: { requiresHumanScholar: boolean; reason: string; source: "model" | "detector" };
       model: { provider: ProviderId; model: string };
     }
   | { type: "error"; message: string };
@@ -369,3 +382,77 @@ export type ConversationTurn = {
 };
 export type Conversation = { summary: ConversationSummary; turns: ConversationTurn[] };
 export const RenameSchema = z.object({ title: z.string().trim().min(1).max(120) });
+
+// ---------- Ask a Local Expert (Switzerland) ----------
+export const INSTITUTION_TYPES = [
+  "umbrella_federation",
+  "chaplaincy_seelsorge",
+  "mosque",
+  "cultural_center",
+  "academic_institute",
+] as const;
+export type InstitutionType = (typeof INSTITUTION_TYPES)[number];
+export type SwissInstitution = {
+  node_id: string;
+  name: string;
+  institution_type: InstitutionType;
+  canton: string;
+  city: string;
+  postal_code: string | null;
+  street_address: string | null;
+  latitude: number;
+  longitude: number;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  languages: string[];
+  umbrella_affiliation: string | null;
+  services_offered: string[];
+  verified_tier: "curated_official" | "osm_community";
+  distance_km: number | null;
+};
+
+// ---------- Prayer times (AlAdhan.com) ----------
+// Calculation methods offered, as AlAdhan numbers them; the first is the default.
+export const PRAYER_METHODS = [
+  { id: 3, name: "Muslim World League" },
+  { id: 12, name: "Union des Organisations Islamiques de France (UOIF)" },
+  { id: 13, name: "Diyanet İşleri Başkanlığı (Türkiye)" },
+  { id: 2, name: "Islamic Society of North America (ISNA)" },
+  { id: 5, name: "Egyptian General Authority of Survey" },
+  { id: 4, name: "Umm Al-Qura University, Makkah" },
+  { id: 15, name: "Moonsighting Committee Worldwide" },
+] as const;
+export const PRAYERS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const;
+export type Prayer = (typeof PRAYERS)[number];
+export type PrayerTimes = {
+  date: string; // YYYY-MM-DD in the place's timezone
+  timezone: string;
+  timings: Record<Prayer, string>; // HH:MM, local time
+  hijri: { day: number; monthEn: string; monthAr: string; year: number };
+  method: { id: number; name: string };
+  school: "standard" | "hanafi";
+  location: { latitude: number; longitude: number };
+  source: string;
+};
+
+// ---------- Notebook ----------
+// What a note points back to: a source (verse, tafsir, hadith…) or a chat.
+export const NoteRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("node"), id: z.string().regex(NODE_ID), title: z.string().max(300) }),
+  z.object({ kind: z.literal("chat"), conversationId: z.string().uuid().nullable(), question: z.string().max(2000) }),
+]);
+export type NoteRef = z.infer<typeof NoteRefSchema>;
+export const NoteInputSchema = z.object({
+  title: z.string().trim().max(200).optional(),
+  body: z.string().max(20_000).default(""),
+  refs: z.array(NoteRefSchema).max(30).default([]),
+});
+// No defaults here: a field left out of a change stays as it is.
+export const NotePatchSchema = z.object({
+  title: z.string().trim().max(200).optional(),
+  body: z.string().max(20_000).optional(),
+  refs: z.array(NoteRefSchema).max(30).optional(),
+});
+export type NoteSummary = { id: string; title: string; excerpt: string; refs: number; createdAt: string; updatedAt: string };
+export type Note = { id: string; title: string; titled: boolean; body: string; refs: NoteRef[]; createdAt: string; updatedAt: string };

@@ -14,8 +14,10 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type {
+  NodeType,
   RetrievalTrace,
   SourceNode,
+  TraceEdge,
   TraceNode,
 } from "../../../../packages/shared/src/mihrab";
 import type { Strings } from "./i18n";
@@ -83,7 +85,7 @@ function Graph(props: {
     const pos = new Map<string, { x: number; y: number; lane: number }>();
     const used = [...lanes.keys()].sort((a, b) => a - b);
     const nodes: Node[] = [];
-    const laneNames = ["Hop 0 · entry points", "Hop 1 · Tafsir & context", "Hop 2 · cross-references", "Surah & category"];
+    const laneNames = props.t.lanes;
     used.forEach((l, col) => {
       const list = lanes
         .get(l)!
@@ -126,7 +128,7 @@ function Graph(props: {
           sourceHandle: (forward ? "right" : "left") + "-s",
           targetHandle: (forward ? "left" : "right") + "-t",
           className: `mh-gedge ${EDGE_CLASS[e.type]}${hot ? " is-hot" : ""}${e.coverage === "passage" ? " is-passage" : ""}`,
-          label: hot ? e.type + (e.coverage === "passage" ? " (passage)" : "") : undefined,
+          label: hot ? props.t.edgeNames[e.type] || e.type : undefined,
           animated: hot,
           markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
         };
@@ -171,6 +173,77 @@ export function ContextGraph(props: Parameters<typeof Graph>[0]) {
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+// The selected source and its direct links, drawn around it.
+function Connections(props: {
+  center: { id: string; type: NodeType; label: string };
+  nodes: { id: string; type: NodeType; label: string }[];
+  edges: TraceEdge[];
+  onSelect: (id: string) => void;
+  t: Strings;
+}) {
+  const { center, t } = props;
+  const nodes: Node[] = [];
+  const known = props.nodes.filter((n) => n.id !== center.id);
+  // Wide enough that side cards clear the centre card.
+  const RX = Math.max(W + 70, known.length * 34),
+    RY = Math.max(120, known.length * 16);
+  const card = (n: { id: string; type: NodeType; label: string }, x: number, y: number, selected: boolean) =>
+    nodes.push({
+      id: n.id,
+      type: "card",
+      position: { x: x - W / 2, y: y - 28 },
+      data: { node: { id: n.id, type: n.type, label: n.label, hop: 0 }, title: n.label, typeLabel: t.types[n.type], selected, cited: selected } satisfies CardData,
+    });
+  card(center, 0, 0, true);
+  known.forEach((n, i) => {
+    const a = (2 * Math.PI * i) / known.length - Math.PI / 2;
+    card(n, Math.cos(a) * RX, Math.sin(a) * RY, false);
+  });
+  const at = new Map(nodes.map((n) => [n.id, n.position]));
+  const edges: Edge[] = props.edges
+    .filter((e) => at.has(e.from) && at.has(e.to))
+    .map((e) => {
+      const left = at.get(e.from)!.x <= at.get(e.to)!.x;
+      return {
+        id: `${e.from}>${e.to}>${e.type}`,
+        source: e.from,
+        target: e.to,
+        sourceHandle: (left ? "right" : "left") + "-s",
+        targetHandle: (left ? "left" : "right") + "-t",
+        className: `mh-gedge ${EDGE_CLASS[e.type]}`,
+        label: t.edgeNames[e.type] || e.type,
+        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
+      };
+    });
+  return (
+    <ReactFlow
+      key={center.id}
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      onNodeClick={(_, n) => n.id !== center.id && props.onSelect(n.id)}
+      fitView
+      fitViewOptions={{ padding: 0.12 }}
+      minZoom={0.2}
+      maxZoom={1.4}
+      nodesConnectable={false}
+      proOptions={{ hideAttribution: true }}
+    >
+      <Background gap={22} size={1} />
+    </ReactFlow>
+  );
+}
+export function ConnectionsGraph(props: Parameters<typeof Connections>[0] & { more: number }) {
+  return (
+    <div className="mh-connections">
+      <ReactFlowProvider>
+        <Connections {...props} />
+      </ReactFlowProvider>
+      {props.more > 0 && <span className="mh-connections__more">{props.t.moreLinks(props.more)}</span>}
     </div>
   );
 }

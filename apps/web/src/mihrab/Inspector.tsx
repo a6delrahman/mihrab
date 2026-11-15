@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen } from "lucide-react";
+import { BookOpen, NotebookPen } from "lucide-react";
 import type {
   Lang,
   SourceNode,
   TraceEdge,
 } from "../../../../packages/shared/src/mihrab";
 import { fetchNode } from "./api";
+import { ConnectionsGraph } from "./ContextGraph";
 import type { Strings } from "./i18n";
+import { useNoteComposer } from "./Notebook";
 import { GradeBadge, SourceCard, citationLabel, typeClass } from "./sources";
 
 export function Inspector(props: {
@@ -19,6 +21,7 @@ export function Inspector(props: {
   t: Strings;
 }) {
   const { id, t } = props;
+  const composer = useNoteComposer();
   // Always fetched, for the node's edges; the answer's own copy shows first.
   const q = useQuery({
     queryKey: ["mihrab-node", id, props.lang],
@@ -51,7 +54,26 @@ export function Inspector(props: {
             <BookOpen size={14} /> {t.openInLibrary}
           </button>
         )}
+        {composer && s.type !== "Category" && s.type !== "Surah" && (
+          <button type="button" className="mh-linklike mh-open-library" onClick={() => composer.open([{ kind: "node", id: s.node_id, title: s.title.slice(0, 300) }])}>
+            <NotebookPen size={14} /> {t.addNote}
+          </button>
+        )}
       </header>
+      {/* The source and its direct links: click one to read it. */}
+      {q.data && (q.data.nodes.length > 0 || q.data.more > 0) && (
+        <section className="mh-inspector__graph">
+          <h4>{t.connections}</h4>
+          <ConnectionsGraph
+            center={{ id: s.node_id, type: s.type, label: s.title }}
+            nodes={q.data.nodes}
+            edges={q.data.neighbors}
+            more={q.data.more}
+            onSelect={props.onSelect}
+            t={t}
+          />
+        </section>
+      )}
       {primary && <SourceCard source={s} lang={props.lang} showArabic t={t} />}
       {s.type === "TafsirEntry" && s.commentary && (
         <section>
@@ -110,27 +132,6 @@ export function Inspector(props: {
             ))}
         </dl>
       </section>
-      {neighbors.length > 0 && (
-        <section>
-          <h4>{t.connections}</h4>
-          <ul className="mh-neighbors">
-            {neighbors.slice(0, 24).map((e: TraceEdge) => {
-              const other = e.from === s.node_id ? e.to : e.from;
-              return (
-                <li key={e.from + e.to + e.type}>
-                  <span className="mh-edge-type">
-                    {e.from === s.node_id ? "→" : "←"} {e.type}
-                    {e.coverage === "passage" ? " · passage" : ""}
-                  </span>
-                  <button type="button" className="mh-linklike" onClick={() => props.onSelect(other)}>
-                    {citationLabel(other, props.sources[other])}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
     </article>
   );
 }

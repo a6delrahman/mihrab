@@ -32,17 +32,27 @@ import {
   MihrabRetriever,
 } from "../apps/api/src/services/mihrabRetriever.js";
 import {
+  DEEP_DIVE_MODE_PROMPT,
+  EXPLORER_MODE_PROMPT,
+  MIHRAB_CORE_RULES,
+  MetaFilter,
   buildMessages,
   checkCitations,
+  readMeta,
   verbatimSpans,
 } from "../apps/api/src/services/mihrabPrompt.js";
+import { AskSchema } from "../packages/shared/src/mihrab.js";
+import { ExpertQuerySchema, findExperts } from "../apps/api/src/routes/experts.js";
 import { MihrabCorpus } from "../apps/api/src/services/mihrabCorpus.js";
 import { buildCatalog, splitText } from "../services/executor/src/mihrab-catalog.js";
 import { ring1Bundle } from "../apps/api/src/services/mihrabFoundry.js";
 import { MihrabLibrary } from "../apps/api/src/services/mihrabLibrary.js";
 import { createApp } from "../apps/api/src/app.js";
+import { PrayerQuerySchema, prayerTimes } from "../apps/api/src/routes/prayer.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
+import { composeHref } from "../apps/web/src/mihrab/ExpertFinderModal.js";
+import { STRINGS } from "../apps/web/src/mihrab/i18n.js";
 import { BundleSchema } from "../packages/shared/src/index.js";
 
 // A stand-in for the Claude SDK client: replays stream events, then the final message.
@@ -119,7 +129,7 @@ describe("language and guardrails", () => {
     expect(verbatimSpans("{{quote:ayah:1:2}} It praises Allah [ayah:1:2].", sources)).toEqual([]);
     expect(verbatimSpans("It says praise is due to Allah Lord of the worlds and all that", sources)).toHaveLength(1);
   });
-  it("builds a prompt that keeps primary texts behind quote markers", () => {
+  it("builds the specification's prompts around the retrieved knowledge graph", () => {
     const [system, user] = buildMessages({
       question: "Q",
       lang: "de",
@@ -129,11 +139,31 @@ describe("language and guardrails", () => {
       notes: ["BM25 only."],
       history: [],
     });
-    expect(system.content).toContain("{{quote:NODE_ID}}");
-    expect(system.content).toContain("German");
-    expect(system.content).toContain("apply the guardrail");
+    expect(system.content.startsWith(MIHRAB_CORE_RULES)).toBe(true);
+    expect(system.content).toContain(EXPLORER_MODE_PROMPT);
+    expect(system.content).not.toContain(DEEP_DIVE_MODE_PROMPT);
+    expect(system.content).toContain("German (Deutsch)");
+    expect(system.content).toContain("<mihrab_meta>");
+    expect(system.content).toContain("apply rule 5");
+    expect(user.content).toContain('<retrieved_knowledge_graph nodes="1">');
     expect(user.content).toContain('<node id="ayah:1:1"');
     expect(user.content).toContain("BM25 only.");
+    const [deep] = buildMessages({ question: "Q", lang: "en", persona: "scholar", fatwaSensitive: false, context: [], notes: [], history: [] });
+    expect(deep.content).toContain(DEEP_DIVE_MODE_PROMPT);
+    expect(deep.content).not.toContain("apply rule 5");
+    // The specification's name for Deep-Dive mode is accepted.
+    expect(AskSchema.parse({ question: "Q?", persona: "deep_dive", provider: "ollama", model: "m" }).persona).toBe("scholar");
+  });
+  it("keeps the metadata line out of the streamed answer, even split across chunks", () => {
+    const f = new MetaFilter();
+    const chunks = ["Mercy [ayah:21:107].\n<mihr", 'ab_meta>{"requires_human_scholar": true, ', '"escalation_reason": "Ask an imam."}</mihrab_meta>'];
+    const shown = chunks.map((c) => f.push(c)).join("") + f.flush();
+    expect(shown).toBe("Mercy [ayah:21:107].\n");
+    expect(f.escalation).toEqual({ requiresHumanScholar: true, reason: "Ask an imam." });
+    const plain = new MetaFilter();
+    expect(plain.push("No metadata < here") + plain.flush()).toBe("No metadata < here");
+    expect(plain.escalation).toBeNull();
+    expect(readMeta("<mihrab_meta>not json</mihrab_meta>")).toBeNull();
   });
 });
 
@@ -374,6 +404,11 @@ describe("catalog and multi-hop retrieval", () => {
     await out("hadeethenc_items", `SELECT 'hadeethenc:1' AS "node_id", '1' AS "hadeeth_id", 'Deeds are by intentions' AS "title_en", 'إنما الأعمال بالنيات' AS "title_ar", NULL::VARCHAR AS "title_de", 'إنما الأعمال بالنيات' AS "matn_ar", 'Actions are only by intentions.' AS "matn_en", NULL::VARCHAR AS "matn_de", 'Agreed upon' AS "attribution_en", 'Authentic' AS "grade_en", 'Intention is the measure of deeds and of mercy.' AS "explanation_en", 'النية' AS "explanation_ar", NULL::VARCHAR AS "explanation_de", ['Sincerity matters'] AS "hints_benefits", ['The Creed'] AS "categories"`);
     await out("canonical_hadiths", `SELECT 'hadith:bukhari:1' AS "node_id", 'bukhari' AS "collection", 1 AS "hadith_number", 1 AS "book_number", 'إنما الأعمال بالنيات' AS "matn_ar", 'The reward of deeds depends upon the intentions.' AS "matn_en", []::STRUCT(name VARCHAR, grade VARCHAR)[] AS "grades"`);
     await out("collection_books", `SELECT 'bukhari' AS "collection", 1 AS "book_number", 'Revelation' AS "name_en", NULL::VARCHAR AS "name_ar", 1 AS "hadith_first", 7 AS "hadith_last"`);
+    await out("swiss_institutions", `SELECT * FROM (VALUES
+      ('inst:ch:vioz', 'VIOZ – Vereinigung der Islamischen Organisationen in Zürich', 'umbrella_federation', 'ZH', 'Zürich', '8005', 'Pfingstweidstrasse 28', 47.3892, 8.5137, '+41 43 205 21 79', 'info@vioz.ch', 'https://www.vioz.ch', ['de','en'], 'FIDS / VIOZ', ['General Q&A'], 'curated_official'),
+      ('inst:ch:fids', 'FIDS – Föderation Islamischer Dachorganisationen Schweiz', 'umbrella_federation', 'ZH', 'Regensdorf', '8105', 'Bahnstrasse 80', 47.4398, 8.4687, NULL, 'info@fids.ch', 'https://fids.ch', ['de'], 'FIDS', ['Referral'], 'curated_official'),
+      ('inst:osm:node:1', 'Mosquée de Genève', 'mosque', 'GE', 'Genève', '1209', NULL, 46.2233, 6.1227, NULL, NULL, NULL, ['fr'], NULL, ['Local Prayer & Community Center'], 'osm_community')
+    ) t(node_id, name, institution_type, canton, city, postal_code, street_address, latitude, longitude, phone, email, website, languages, umbrella_affiliation, services_offered, verified_tier)`);
     await out("categories", `SELECT 'category:the_creed' AS "node_id", 'The Creed' AS "name", '3' AS "hadeethenc_id"`);
     await out("graph_edges", `SELECT * FROM (VALUES
       ('ayah:1:1','surah:1','BELONGS_TO_SURAH','{}'), ('ayah:1:2','surah:1','BELONGS_TO_SURAH','{}'), ('ayah:105:1','surah:105','BELONGS_TO_SURAH','{}'),
@@ -478,9 +513,14 @@ describe("catalog and multi-hop retrieval", () => {
     expect(convo).toMatchObject({ created: true, title: "What do the names of mercy, Ar-Rahman, mean?" });
     expect(first.at(-1).type).toBe("done");
 
-    reply = answer("Mercy also appears in hadith [hadeethenc:1].");
+    expect(first.at(-1).escalation).toEqual({ requiresHumanScholar: false, reason: "", source: "detector" });
+
+    reply = answer('Mercy also appears in hadith [hadeethenc:1].\n<mihrab_meta>{"requires_human_scholar": true, "escalation_reason": "A local imam can help."}</mihrab_meta>');
     const second = events((await ask({ question: "And in hadith?", conversationId: convo.id })).body);
     expect(second.find((e) => e.type === "conversation")).toMatchObject({ id: convo.id, created: false });
+    // The metadata line never reaches the reader; its decision comes with "done".
+    expect(second.filter((e) => e.type === "token").map((e) => e.text).join("")).not.toContain("mihrab_meta");
+    expect(second.at(-1).escalation).toEqual({ requiresHumanScholar: true, reason: "A local imam can help.", source: "model" });
     // The server gave the model the saved first turn as context.
     expect(seen[1].params.messages.map((m: any) => m.role)).toEqual(["user", "assistant", "user"]);
     expect(seen[1].params.messages[1].content).toContain("Ar-Rahman is a name of mercy");
@@ -506,6 +546,64 @@ describe("catalog and multi-hop retrieval", () => {
     expect((await ask({ question: "Continue?", conversationId: convo.id })).statusCode).toBe(404);
     own.close();
   });
+  it("finds Swiss experts by place, type, contact and distance", async () => {
+    const find = (q: Record<string, string>) => findExperts(corpus, ExpertQuerySchema.parse(q));
+    expect((await find({})).map((x) => x.node_id)).toEqual(["inst:ch:fids", "inst:ch:vioz", "inst:osm:node:1"]);
+    expect((await find({ q: "8105 Regensdorf" })).map((x) => x.node_id)).toEqual(["inst:ch:fids"]);
+    expect((await find({ q: "geneve" })).map((x) => x.node_id)).toEqual(["inst:osm:node:1"]);
+    expect((await find({ q: "zh" })).length).toBe(2);
+    expect((await find({ type: "mosque" })).map((x) => x.node_id)).toEqual(["inst:osm:node:1"]);
+    expect((await find({ only_with_contact: "true" })).length).toBe(2);
+    // From Zürich main station: VIOZ (about 2.6 km), then FIDS, then Geneva.
+    const near = await find({ lat: "47.3779", lon: "8.5403" });
+    expect(near.map((x) => x.node_id)).toEqual(["inst:ch:vioz", "inst:ch:fids", "inst:osm:node:1"]);
+    expect(near[0].distance_km).toBeGreaterThan(1.5);
+    expect(near[0].distance_km).toBeLessThan(4);
+    expect(near[2].distance_km).toBeGreaterThan(200);
+    expect(() => ExpertQuerySchema.parse({ lat: "47" })).toThrow();
+  });
+  it("draws a source's direct links, the explaining ones first", async () => {
+    const r = (await new MihrabRetriever(corpus).node("tafsir:ibn_kathir_en:1:1", "en"))!;
+    expect(r.neighbors.map((e) => e.type)).toEqual(["EXPLAINS_AYAH", "EXPLAINS_AYAH", "CITES_AYAH"]);
+    expect(r.nodes.map((n) => n.id).sort()).toEqual(["ayah:105:1", "ayah:1:1", "ayah:1:2"]);
+    expect(r.nodes.every((n) => n.type === "Ayah" && n.label)).toBe(true);
+    expect(r.more).toBe(0);
+    const ayah = (await new MihrabRetriever(corpus).node("ayah:1:1", "en"))!;
+    expect(ayah.nodes.map((n) => n.id)).toEqual(["tafsir:ibn_kathir_en:1:1", "surah:1"]);
+    expect(await new MihrabRetriever(corpus).node("ayah:9:9", "en")).toBeNull();
+  });
+  it("keeps notes linked to sources and chats", async () => {
+    const own = new MihrabCorpus({ dir });
+    const app = await createApp(new MemoryStore(), { mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch) } });
+    const chat = "00000000-0000-4000-8000-000000000001";
+    const made = await app.inject({
+      method: "POST",
+      url: "/api/mihrab/notes",
+      payload: { body: "Mercy comes first\nAr-Rahman and Ar-Rahim both come from rahmah.", refs: [{ kind: "node", id: "ayah:1:1", title: "Al-Fatiha 1:1" }, { kind: "chat", conversationId: chat, question: "What is mercy?" }] },
+    });
+    expect(made.statusCode).toBe(200);
+    const note = made.json();
+    // Untitled: named after its first line, and following it.
+    expect(note).toMatchObject({ title: "Mercy comes first", titled: false, refs: [{ kind: "node" }, { kind: "chat", conversationId: chat }] });
+    const edited = (await app.inject({ method: "PATCH", url: `/api/mihrab/notes/${note.id}`, payload: { body: "On mercy\nmore" } })).json();
+    expect(edited.title).toBe("On mercy");
+    const titled = (await app.inject({ method: "PATCH", url: `/api/mihrab/notes/${note.id}`, payload: { title: "Rahmah" } })).json();
+    expect(titled).toMatchObject({ title: "Rahmah", titled: true });
+    expect((await app.inject({ method: "PATCH", url: `/api/mihrab/notes/${note.id}`, payload: { body: "Changed" } })).json().title).toBe("Rahmah");
+    // A note from a source alone takes the source's title.
+    const fromSource = (await app.inject({ method: "POST", url: "/api/mihrab/notes", payload: { refs: [{ kind: "node", id: "hadeethenc:1", title: "Deeds are by intentions" }] } })).json();
+    expect(fromSource.title).toBe("Deeds are by intentions");
+    expect((await app.inject({ url: "/api/mihrab/notes" })).json()).toHaveLength(2);
+    expect((await app.inject({ url: "/api/mihrab/notes?q=intentions" })).json().map((n: any) => n.id)).toEqual([fromSource.id]);
+    expect((await app.inject({ url: "/api/mihrab/notes?q=changed" })).json()[0]).toMatchObject({ id: note.id, excerpt: "Changed", refs: 2 });
+    // Bad references are refused.
+    expect((await app.inject({ method: "POST", url: "/api/mihrab/notes", payload: { refs: [{ kind: "node", id: "not an id", title: "x" }] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "DELETE", url: `/api/mihrab/notes/${note.id}` })).json()).toEqual({ ok: true });
+    expect((await app.inject({ url: `/api/mihrab/notes/${note.id}` })).statusCode).toBe(404);
+    // A chat is not a note.
+    expect((await app.inject({ url: `/api/mihrab/notes/${fromSource.id}` })).json().title).toBe("Deeds are by intentions");
+    own.close();
+  });
   it("describes Ring 1 as a valid Foundry bundle", () => {
     const ids = Object.fromEntries(
       ["ring1_surahs", "ring1_ayahs", "ring1_tafsir", "ring1_hadeethenc", "ring1_canonical_hadith", "ring1_categories", "ring1_explains_ayah", "ring1_cites_ayah", "ring1_in_category"].map((n) => [n, "ds_" + n]),
@@ -520,5 +618,67 @@ describe("catalog and multi-hop retrieval", () => {
 describe("reading progress", () => {
   it("merges what has been on screen into ranges", () => {
     expect(mergeRanges([[10, 12], [0, 3], [4, 5], [11, 20]])).toEqual([[0, 5], [10, 20]]);
+  });
+});
+
+describe("prayer times", () => {
+  const aladhan = (over: Record<string, any> = {}) => ({
+    code: 200,
+    data: {
+      timings: { Fajr: "06:06", Sunrise: "07:48", Dhuhr: "13:11", Asr: "16:04", Sunset: "18:33", Maghrib: "18:33", Isha: "20:09 (CEST)", ...over },
+      date: { hijri: { day: "7", month: { en: "Jumādá al-ūlá", ar: "جُمادى الأولى" }, year: "1448" } },
+      meta: { timezone: "Europe/Zurich", latitude: 47.3769, longitude: 8.5417, method: { id: 3, name: "Muslim World League" } },
+    },
+  });
+  const stub = (body: any, status = 200) => {
+    const urls: string[] = [];
+    const http = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+    return { http, urls };
+  };
+  it("asks AlAdhan for the place and day, and caches the answer", async () => {
+    const { http, urls } = stub(aladhan());
+    const q = PrayerQuerySchema.parse({ lat: "47.3769", lon: "8.5417", tz: "Europe/Zurich", date: "2026-10-18" });
+    const r = await prayerTimes(q, http);
+    expect(urls[0]).toBe("https://api.aladhan.com/v1/timings/18-10-2026?method=3&school=0&latitude=47.3769&longitude=8.5417&timezonestring=Europe%2FZurich");
+    expect(r.timings).toEqual({ fajr: "06:06", sunrise: "07:48", dhuhr: "13:11", asr: "16:04", maghrib: "18:33", isha: "20:09" });
+    expect(r).toMatchObject({ timezone: "Europe/Zurich", hijri: { day: 7, year: 1448 }, method: { id: 3 }, school: "standard", source: "AlAdhan.com (Islamic Network)" });
+    await prayerTimes(q, http);
+    expect(urls).toHaveLength(1);
+    const { http: h2, urls: u2 } = stub(aladhan());
+    await prayerTimes(PrayerQuerySchema.parse({ city: "Bern", country: "Switzerland", method: "13", school: "hanafi", date: "2026-10-18" }), h2);
+    expect(u2[0]).toBe("https://api.aladhan.com/v1/timingsByCity/18-10-2026?method=13&school=1&city=Bern&country=Switzerland");
+  });
+  it("only offers the listed methods and needs a place", () => {
+    expect(() => PrayerQuerySchema.parse({ lat: "47", lon: "8", method: "99" })).toThrow(/Unknown calculation method/);
+    expect(() => PrayerQuerySchema.parse({ lat: "47" })).toThrow();
+    expect(() => PrayerQuerySchema.parse({ city: "Bern" })).toThrow();
+    expect(() => PrayerQuerySchema.parse({ lat: "47", lon: "8", tz: "../../etc" })).toThrow();
+  });
+  it("reports AlAdhan failures and odd answers as unavailable", async () => {
+    const q = (date: string) => PrayerQuerySchema.parse({ lat: "46.948", lon: "7.4474", date });
+    await expect(prayerTimes(q("2026-10-19"), stub({ code: 400, data: "Invalid date" }, 400).http)).rejects.toMatchObject({ statusCode: 502, message: expect.stringMatching(/Invalid date/) });
+    await expect(prayerTimes(q("2026-10-20"), stub(aladhan({ Fajr: "soon" })).http)).rejects.toThrow(/unexpected time/);
+    const down = (async () => {
+      throw new Error("fetch failed");
+    }) as unknown as typeof fetch;
+    await expect(prayerTimes(q("2026-10-21"), down)).rejects.toThrow(/unavailable right now/);
+  });
+});
+
+describe("emailing a local expert", () => {
+  const context = { question: "Is this zakat due?", sources: [{ id: "ayah:9:60", title: "At-Tawba 9:60" }] };
+  it("opens a Gmail draft in the chosen account", () => {
+    const url = new URL(composeHref("info@vioz.ch", STRINGS.en, context, { via: "gmail", account: "someone@gmail.com" }));
+    expect(url.origin + url.pathname).toBe("https://mail.google.com/mail/");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ view: "cm", fs: "1", to: "info@vioz.ch", authuser: "someone@gmail.com", su: "Question via Mihrab: Is this zakat due?" });
+    expect(url.searchParams.get("body")).toContain("At-Tawba 9:60 [ayah:9:60]");
+    // No account, or not an address: Gmail's current account.
+    expect(new URL(composeHref("info@vioz.ch", STRINGS.en, context, { via: "gmail", account: "nope" })).searchParams.has("authuser")).toBe(false);
+  });
+  it("still offers the mail app", () => {
+    expect(composeHref("info@vioz.ch", STRINGS.en, context, { via: "app", account: "" })).toMatch(/^mailto:info@vioz\.ch\?subject=Question%20via%20Mihrab/);
   });
 });

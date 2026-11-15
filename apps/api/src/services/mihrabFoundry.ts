@@ -34,7 +34,11 @@ export const FOUNDRY_TABLES: Record<string, string> = {
     target_id AS ayah_id FROM mihrab_edges WHERE edge_type = 'CITES_AYAH'`,
   ring1_in_category: `SELECT source_id || '>' || target_id AS edge_id, source_id AS hadeeth_id,
     target_id AS category_id FROM mihrab_edges WHERE edge_type = 'IN_CATEGORY'`,
+  ring1_swiss_institutions: `SELECT * REPLACE (to_json(languages)::VARCHAR AS languages,
+    to_json(services_offered)::VARCHAR AS services_offered) FROM swiss_institutions`,
 };
+// Built only when the catalog has its source table.
+const OPTIONAL_DATASETS: Record<string, string> = { ring1_swiss_institutions: "swiss_institutions" };
 
 export async function exportFoundryTables(dir: string) {
   const out = resolve(dir, "foundry");
@@ -45,7 +49,11 @@ export async function exportFoundryTables(dir: string) {
   try {
     await c.run(`ATTACH ${lit(corpusPaths(dir).db)} AS ring1 (READ_ONLY)`);
     await c.run("USE ring1");
+    const present = new Set(
+      (await c.runAndReadAll("SELECT table_name FROM duckdb_tables()")).getRowObjectsJS().map((r) => String(r.table_name)),
+    );
     for (const [name, sql] of Object.entries(FOUNDRY_TABLES)) {
+      if (OPTIONAL_DATASETS[name] && !present.has(OPTIONAL_DATASETS[name])) continue;
       files[name] = resolve(out, name + ".parquet");
       await c.run(`COPY (${sql}) TO ${lit(files[name])} (FORMAT parquet, COMPRESSION zstd)`);
     }
@@ -90,7 +98,8 @@ export function ring1Bundle(ids: Record<string, string>): Bundle {
       type("Tafsir Explanation", "ring1_explains_ayah", ["tafsir_id", "ayah_id", "coverage"], "EXPLAINS_AYAH: a Tafsir Entry explains an Ayah, directly or as part of the passage it covers.", "edge_id"),
       type("Tafsir Citation", "ring1_cites_ayah", ["tafsir_id", "ayah_id"], "CITES_AYAH: a Tafsir Entry cross-references another Ayah.", "edge_id"),
       type("Category Membership", "ring1_in_category", ["hadeeth_id", "category_id"], "IN_CATEGORY: a HadeethEnc Item belongs to a Category.", "edge_id"),
-    ],
+      type("Swiss Institution", "ring1_swiss_institutions", ["name", "institution_type", "canton", "city", "postal_code", "street_address", "latitude", "longitude", "phone", "email", "website", "languages", "umbrella_affiliation", "services_offered", "verified_tier"], "A Swiss Islamic federation, chaplaincy, institute or mosque for \"Ask a Local Expert\"."),
+    ].filter((t) => t.datasetId),
     relationships: [
       { name: "BELONGS_TO_SURAH", fromType: "Ayah", toType: "Surah", fromColumn: "surah_number", toColumn: "surah_number" },
       { name: "EXPLAINS_AYAH (tafsir)", fromType: "Tafsir Explanation", toType: "Tafsir Entry", fromColumn: "tafsir_id", toColumn: "node_id" },

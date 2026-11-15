@@ -4,11 +4,18 @@ import type {
   BookId,
   Conversation,
   ConversationSummary,
+  InstitutionType,
+  SwissInstitution,
   Lang,
   LibraryBook,
   LibraryHit,
   LibraryPage,
   LlmCatalog,
+  Note,
+  NoteRef,
+  NoteSummary,
+  NodeType,
+  PrayerTimes,
   SourceNode,
   TraceEdge,
 } from "../../../../packages/shared/src/mihrab";
@@ -29,7 +36,7 @@ export type CorpusStatus =
 export const fetchStatus = () => fetch("/api/mihrab/status").then((r) => json<CorpusStatus>(r));
 export const fetchNode = (id: string, lang: Lang) =>
   fetch(`/api/mihrab/nodes/${encodeURIComponent(id)}?lang=${lang}`).then((r) =>
-    json<{ source: SourceNode; neighbors: TraceEdge[] }>(r),
+    json<{ source: SourceNode; neighbors: TraceEdge[]; nodes: { id: string; type: NodeType; label: string }[]; more: number }>(r),
   );
 
 // Server-sent events over a POST: EventSource only does GET.
@@ -84,3 +91,35 @@ export const renameConversation = (id: string, title: string) =>
   }).then((r) => json<ConversationSummary>(r));
 export const deleteConversation = (id: string) =>
   fetch(`/api/mihrab/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r));
+
+// ---------- Ask a Local Expert (Switzerland) ----------
+export function fetchExperts(opts: { q?: string; type?: InstitutionType | null; onlyWithContact?: boolean; lat?: number; lon?: number }) {
+  const p = new URLSearchParams();
+  if (opts.q?.trim()) p.set("q", opts.q.trim());
+  if (opts.type) p.set("type", opts.type);
+  if (opts.onlyWithContact) p.set("only_with_contact", "true");
+  if (opts.lat !== undefined && opts.lon !== undefined) {
+    p.set("lat", String(opts.lat));
+    p.set("lon", String(opts.lon));
+  }
+  return fetch(`/api/experts/switzerland?${p}`).then((r) => json<{ items: SwissInstitution[]; total: number }>(r));
+}
+
+// ---------- Prayer times ----------
+export function fetchPrayerTimes(q: Record<string, string | number | undefined>) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+  return fetch(`/api/prayer-times?${p}`).then((r) => json<PrayerTimes>(r));
+}
+
+// ---------- Notebook ----------
+export const listNotes = (q = "") =>
+  fetch(`/api/mihrab/notes${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`).then((r) => json<NoteSummary[]>(r));
+export const getNote = (id: string) => fetch(`/api/mihrab/notes/${encodeURIComponent(id)}`).then((r) => json<Note>(r));
+const send = (url: string, method: string, body?: unknown) =>
+  fetch(url, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+export const createNote = (note: { title?: string; body: string; refs: NoteRef[] }) =>
+  send("/api/mihrab/notes", "POST", note).then((r) => json<Note>(r));
+export const updateNote = (id: string, patch: { title?: string; body?: string; refs?: NoteRef[] }) =>
+  send(`/api/mihrab/notes/${encodeURIComponent(id)}`, "PATCH", patch).then((r) => json<Note>(r));
+export const deleteNote = (id: string) => send(`/api/mihrab/notes/${encodeURIComponent(id)}`, "DELETE").then((r) => json<{ ok: true }>(r));
