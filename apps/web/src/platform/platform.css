@@ -1,0 +1,471 @@
+/* The platform shell around Mihrab. It builds on .mh-root and takes its
+   colours from mihrab-theme.css. */
+.pf-root {
+  overflow: hidden;
+}
+.pf-main {
+  overflow-y: auto;
+  padding: 32px 24px 56px;
+}
+.pf-main > * {
+  max-width: 1040px;
+  margin-inline: auto;
+}
+.pf-top .pf-spacer {
+  flex: 1;
+}
+.pf-mark path {
+  fill: var(--mihrab-primary);
+}
+.pf-mark path:nth-child(2) {
+  fill: var(--mihrab-accent);
+}
+.pf-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mihrab-accent);
+  color: var(--mihrab-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.pf-user {
+  font-weight: 600;
+  font-size: 0.9rem;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- buttons and links ---------- */
+.pf-root .pf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--mihrab-primary);
+  background: var(--mihrab-primary);
+  color: var(--mihrab-surface);
+  font-weight: 600;
+  font-size: 0.88rem;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pf-root .pf-btn.is-quiet {
+  background: transparent;
+  color: var(--mihrab-primary);
+  border-color: var(--mihrab-border);
+}
+.pf-root .pf-btn.is-large {
+  padding: 11px 22px;
+  font-size: 1rem;
+  border-radius: 12px;
+}
+.pf-root .pf-btn:hover {
+  filter: brightness(1.08);
+}
+.pf-root .pf-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--mihrab-secondary);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- welcome ---------- */
+.pf-hero {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px 0 24px;
+  text-align: center;
+}
+.pf-root .pf-hero h1 {
+  margin: 0;
+  max-width: 20ch;
+  font-size: clamp(1.9rem, 4.4vw, 3rem);
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--mihrab-primary);
+}
+.pf-root .pf-hero p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 1.08rem;
+  color: var(--mihrab-text);
+}
+.pf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-block-start: 8px;
+}
+.pf-section {
+  margin-block-start: 40px;
+}
+.pf-root .pf-section h2 {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.pf-grid--promises {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.pf-root .pf-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+  color: var(--mihrab-text);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.pf-root .pf-card:hover {
+  border-color: var(--mihrab-primary);
+  transform: translateY(-2px);
+}
+.pf-root .pf-card.is-ready {
+  border-color: color-mix(in oklab, var(--mihrab-primary) 45%, var(--mihrab-border));
+}
+.pf-card__icon {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+.pf-card strong {
+  font-size: 1.05rem;
+}
+.pf-root .pf-card p,
+.pf-root .pf-promise p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--mihrab-muted);
+}
+.pf-status {
+  justify-self: start;
+  margin-block-start: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--mihrab-surface-sunken);
+  color: var(--mihrab-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pf-status.is-ready {
+  background: var(--mihrab-primary-soft);
+  color: var(--mihrab-primary);
+}
+.pf-promise {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--mihrab-surface-sunken);
+}
+.pf-promise strong {
+  display: block;
+  margin-block-end: 4px;
+}
+.pf-root .pf-note {
+  margin-block-start: 40px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--mihrab-border);
+  font-size: 0.82rem;
+  color: var(--mihrab-muted);
+  text-align: center;
+}
+
+/* ---------- sign in and register ---------- */
+.pf-auth {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+  margin-block-start: 24px;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+  justify-items: stretch;
+}
+.pf-auth .pf-mark {
+  justify-self: center;
+}
+.pf-root .pf-auth h1 {
+  margin: 0 0 4px;
+  font-size: 1.4rem;
+  text-align: center;
+}
+.pf-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--mihrab-muted);
+}
+.pf-root .pf-field input,
+.pf-root .pf-field select {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-bg);
+  color: var(--mihrab-text);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.pf-field--inline {
+  min-width: 190px;
+}
+.pf-interests {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+.pf-interests legend {
+  padding: 0;
+  margin-block-end: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--mihrab-muted);
+}
+.pf-interests > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pf-root .pf-interests button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-bg);
+  color: var(--mihrab-text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.pf-root .pf-interests button.is-on {
+  border-color: var(--mihrab-primary);
+  background: var(--mihrab-primary-soft);
+  color: var(--mihrab-primary);
+  font-weight: 600;
+}
+.pf-interests small {
+  color: var(--mihrab-muted);
+  font-size: 0.78rem;
+}
+.pf-root .pf-auth__demo {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--mihrab-accent-soft);
+  font-size: 0.8rem;
+  color: var(--mihrab-text);
+}
+.pf-root .pf-auth__switch {
+  margin: 0;
+  font-size: 0.88rem;
+  text-align: center;
+}
+.pf-root .pf-auth__switch a {
+  color: var(--mihrab-primary);
+  font-weight: 600;
+}
+.pf-auth > .pf-link {
+  justify-self: center;
+}
+
+/* ---------- home ---------- */
+.pf-root .pf-greeting h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  color: var(--mihrab-primary);
+}
+.pf-root .pf-greeting p {
+  margin: 4px 0 0;
+  color: var(--mihrab-muted);
+}
+.pf-today {
+  margin-block-start: 22px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+}
+.pf-today > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+}
+.pf-today > header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+.pf-today__label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mihrab-muted);
+}
+.pf-today__clock {
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pf-today__hijri {
+  color: var(--mihrab-muted);
+  font-size: 0.9rem;
+}
+.pf-root .pf-today__empty,
+.pf-root .pf-today__next {
+  margin: 14px 0 0;
+}
+.pf-root .pf-today__next {
+  font-weight: 600;
+  color: var(--mihrab-primary);
+}
+.pf-today__times {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-today__times li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: var(--mihrab-surface-sunken);
+  text-align: center;
+}
+.pf-today__times span {
+  font-size: 0.78rem;
+  color: var(--mihrab-muted);
+}
+.pf-today__times strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.pf-today__times li.is-past {
+  opacity: 0.6;
+}
+.pf-today__times li.is-sunrise {
+  background: transparent;
+  border: 1px dashed var(--mihrab-border);
+}
+.pf-today__times li.is-next {
+  background: var(--mihrab-primary);
+  opacity: 1;
+}
+.pf-today__times li.is-next span,
+.pf-today__times li.is-next strong {
+  color: var(--mihrab-surface);
+}
+.pf-root .pf-today__source {
+  margin: 12px 0 0;
+  font-size: 0.78rem;
+  color: var(--mihrab-muted);
+}
+.pf-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 16px;
+}
+.pf-root .pf-quick a {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+  color: var(--mihrab-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pf-root .pf-quick a:hover {
+  border-color: var(--mihrab-primary);
+  color: var(--mihrab-primary);
+}
+
+/* ---------- a planned area ---------- */
+.pf-area {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 640px;
+}
+.pf-root .pf-area h1 {
+  margin: 0;
+  font-size: 1.8rem;
+  color: var(--mihrab-primary);
+}
+.pf-root .pf-area p {
+  margin: 0;
+}
+.pf-root .pf-area__line {
+  font-size: 1.05rem;
+}
+.pf-area ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+/* The way back to the platform, in Mihrab's top bar. */
+.mh-root .mh-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--mihrab-border);
+  color: var(--mihrab-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.mh-root .mh-home:hover {
+  color: var(--mihrab-primary);
+  border-color: var(--mihrab-primary);
+}
+
+@media (max-width: 640px) {
+  .pf-main {
+    padding: 20px 16px 40px;
+  }
+  .pf-today__times {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pf-top .pf-badge {
+    display: none;
+  }
+}
+/* Mihrab shrinks left-to-right runs inside Arabic text; the clock keeps its size. */
+.mh-root.pf-root[dir="rtl"] .pf-today__clock[dir] {
+  font-size: 2rem;
+}
+.mh-root.pf-root[dir="rtl"] .pf-today__times strong[dir] {
+  font-size: 1.05rem;
+}

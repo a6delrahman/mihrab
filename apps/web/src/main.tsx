@@ -34,6 +34,7 @@ import {
 } from "./shell/ErrorBoundary";
 import { applyTheme, readTheme } from "./shell/theme";
 import { paths } from "./paths";
+import { readSession } from "./platform/config";
 import "./style.css";
 import "./minimal.css";
 import "./workspace.css";
@@ -56,6 +57,28 @@ const Onboarding = lazy(() => import("./onboarding"));
 // Mihrab is its own full-screen workspace over a read-only corpus: it needs no
 // Foundry workspace or setup.
 const Mihrab = lazy(() => import("./mihrab/MihrabWorkspace"));
+// The platform around Mihrab: welcome, mock sign-in, Home and planned areas.
+const Platform = lazy(() => import("./platform/Platform"));
+const PLATFORM_PAGES = [
+  ["/welcome", "welcome"],
+  ["/login", "login"],
+  ["/register", "register"],
+  ["/home", "home"],
+  ["/areas/:id", "area"],
+] as const;
+// Mihrab is an area of the platform, so it sits behind the same mock sign-in.
+function SignedIn({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  return readSession() ? (
+    <>{children}</>
+  ) : (
+    <Navigate
+      to="/welcome"
+      replace
+      state={{ from: location.pathname + location.search }}
+    />
+  );
+}
 const HomePage = area(workspace, "HomePage"),
   SettingsPage = area(workspace, "WorkspaceSettingsPage"),
   ProposalsPage = area(workspace, "ProposalsPage");
@@ -310,11 +333,24 @@ createRoot(document.getElementById("root")!).render(
           <Route
             path="/mihrab/*"
             element={
-              <Suspense fallback={<Loading />}>
-                <Mihrab />
-              </Suspense>
+              <SignedIn>
+                <Suspense fallback={<Loading />}>
+                  <Mihrab />
+                </Suspense>
+              </SignedIn>
             }
           />
+          {PLATFORM_PAGES.map(([path, page]) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <Suspense fallback={<Loading />}>
+                  <Platform page={page} />
+                </Suspense>
+              }
+            />
+          ))}
           <Route path="*" element={<App />} />
         </Routes>
       </BrowserRouter>

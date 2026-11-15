@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CircleAlert,
   Gauge,
+  House,
   Monitor,
   Moon,
   NotebookPen,
@@ -38,6 +39,8 @@ import { CitationPill, SourceCard } from "./sources";
 import { Library } from "./library/Library";
 import { Notebook, NoteComposerProvider, useNoteComposer } from "./Notebook";
 import { PrayerClock } from "./PrayerClock";
+import { PLATFORM } from "../platform/config";
+import "../platform/platform.css";
 import { VoiceButton } from "./voice";
 import "../styles/mihrab-theme.css";
 import "./mihrab.css";
@@ -360,6 +363,16 @@ export default function MihrabWorkspace() {
     <div className="mh-root" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <NoteComposerProvider lang={lang} t={t} onOpenNote={(id) => navigate(`/mihrab/notebook/${id}`)}>
       <header className="mh-top">
+        <a
+          className="mh-home"
+          href="/home"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/home");
+          }}
+        >
+          <House size={14} aria-hidden /> {PLATFORM.name}
+        </a>
         <a
           className="mh-brand"
           href="/mihrab"

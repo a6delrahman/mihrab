@@ -62,13 +62,13 @@ export const SWISS_PLACES: { name: string; canton: string; lat: number; lon: num
   { name: "Zürich", canton: "ZH", lat: 47.3769, lon: 8.5417 },
 ];
 
-type Place =
+export type Place =
   | { kind: "ch"; name: string }
   | { kind: "city"; city: string; country: string }
   | { kind: "coords"; lat: number; lon: number; tz: string };
-type Prefs = { place: Place | null; method: number; school: "standard" | "hanafi" };
+export type Prefs = { place: Place | null; method: number; school: "standard" | "hanafi" };
 const DEFAULTS: Prefs = { place: null, method: PRAYER_METHODS[0].id, school: "standard" };
-function readPrefs(): Prefs {
+export function readPrefs(): Prefs {
   try {
     return { ...DEFAULTS, ...JSON.parse(readStorage("mihrab.prayer") || "{}") };
   } catch {
@@ -78,7 +78,7 @@ function readPrefs(): Prefs {
 const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // The date (YYYY-MM-DD) and minutes since midnight in a timezone.
-function clockIn(tz: string, at: number) {
+export function clockIn(tz: string, at: number) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(new Date(at))
@@ -86,13 +86,14 @@ function clockIn(tz: string, at: number) {
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, hhmm: `${parts.hour}:${parts.minute}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
-const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-const nextDay = (date: string) => new Date(Date.parse(date + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10);
-const span = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+export const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export const nextDay = (date: string) => new Date(Date.parse(date + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+// Wrapped in direction isolates, so "7 h 13 min" keeps its order inside Arabic text.
+export const span = (min: number) => `\u2066${min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}\u2069`;
 // The five prayers; sunrise only marks the end of Fajr.
-const SALAH: Prayer[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+export const SALAH: Prayer[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 
-function placeQuery(place: Place) {
+export function placeQuery(place: Place) {
   if (place.kind === "ch") {
     const p = SWISS_PLACES.find((x) => x.name === place.name)!;
     return { lat: p.lat, lon: p.lon, tz: "Europe/Zurich" };
@@ -100,7 +101,7 @@ function placeQuery(place: Place) {
   if (place.kind === "coords") return { lat: place.lat, lon: place.lon, tz: place.tz };
   return { city: place.city, country: place.country };
 }
-const placeName = (place: Place, t: Strings) =>
+export const placeName = (place: Place, t: Strings) =>
   place.kind === "ch" ? place.name : place.kind === "city" ? place.city : t.myLocation;
 
 export function PrayerClock({ lang, t }: { lang: Lang; t: Strings }) {
