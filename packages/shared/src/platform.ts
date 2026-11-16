@@ -4,11 +4,11 @@
 import { z } from "zod";
 
 // ---------- Reviews ----------
-// What a review can be about. Events and teachers join in later steps.
-export const REVIEW_SUBJECTS = ["place", "mosque"] as const;
+// What a review can be about. Teachers join in a later step.
+export const REVIEW_SUBJECTS = ["place", "mosque", "event"] as const;
 export type ReviewSubjectKind = (typeof REVIEW_SUBJECTS)[number];
-// The id of the thing reviewed: a halal place or an institution.
-export const SubjectIdSchema = z.string().regex(/^(place|inst):[\w:.-]{1,120}$/);
+// The id of the thing reviewed: a halal place, an institution or an event.
+export const SubjectIdSchema = z.string().regex(/^(place|inst|event):[\w:.-]{1,120}$/);
 export const ReviewInputSchema = z.object({
   subject: z.object({
     id: SubjectIdSchema,
@@ -73,3 +73,61 @@ export type MemberPlace = MemberPlaceInput & {
 // Ids of member places as the Find area shows them.
 export const memberNodeId = (p: Pick<MemberPlace, "id" | "type">) => `${p.type === "mosque" ? "inst" : "place"}:user:${p.id}`;
 export const isMemberNode = (nodeId: string) => /^(place|inst):user:/.test(nodeId);
+
+// ---------- Events (the Gather area) ----------
+export const EVENT_CATEGORIES = ["faith", "learning", "health", "fitness", "social", "trips"] as const;
+export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+// Dates and times are wall-clock in Switzerland (Europe/Zurich).
+export const EventInputSchema = z
+  .object({
+    title: z.string().trim().min(3).max(140),
+    description: z.string().trim().max(2000).default(""),
+    category: z.enum(EVENT_CATEGORIES),
+    date: z.string().regex(DATE),
+    start: z.string().regex(TIME),
+    end: z
+      .string()
+      .regex(TIME)
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    venue: z.string().trim().min(2).max(120),
+    street_address: z.string().trim().min(2).max(120),
+    postal_code: z.string().trim().regex(/^\d{4}$/, "A Swiss postcode has four digits"),
+    city: z.string().trim().min(2).max(80),
+    organizer: z.string().trim().min(2).max(120),
+    // Empty means free.
+    price: z.string().trim().max(60).default(""),
+    added_by: z.string().trim().min(1).max(80),
+  })
+  .refine((v) => !v.end || v.end > v.start, { message: "The event must end after it starts", path: ["end"] });
+export type EventInput = z.infer<typeof EventInputSchema>;
+export type PlatformEvent = {
+  id: string; // event:sample:slug, or event:user:uuid
+  title: string;
+  description: string;
+  category: EventCategory;
+  date: string; // YYYY-MM-DD
+  start: string; // HH:MM
+  end: string | null;
+  venue: string | null;
+  street_address: string | null;
+  postal_code: string | null;
+  city: string;
+  canton: string;
+  latitude: number;
+  longitude: number;
+  organizer: string;
+  price: string; // "" when free
+  // Invented for the proof of concept: always labelled on screen.
+  sample: boolean;
+  added_by: string | null;
+  // Whether it has started, by the clock in Switzerland.
+  past: boolean;
+  // How many people said they are interested or attended, and whether the viewer did.
+  interested: number;
+  mine: boolean;
+  distance_km: number | null;
+};
+export const isMemberEvent = (id: string) => id.startsWith("event:user:");

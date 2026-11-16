@@ -100,6 +100,34 @@ export const asInstitution = (p: MemberPlace): SwissInstitution => ({
   distance_km: null,
 });
 
+// Where an address is, from OpenStreetMap's Nominatim. Only the address is sent.
+export async function locateAddress(http: typeof fetch, input: { street_address: string; postal_code: string; city: string }) {
+  const url = `${NOMINATIM}?${new URLSearchParams({
+    street: input.street_address,
+    postalcode: input.postal_code,
+    city: input.city,
+    country: "Switzerland",
+    format: "jsonv2",
+    limit: "1",
+    addressdetails: "1",
+  })}`;
+  let hits: any;
+  try {
+    const res = await http(url, { headers: { "user-agent": "Mihrab/1.0 (member places)" }, signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) throw new Error(String(res.status));
+    hits = await res.json();
+  } catch {
+    throw new AppError(502, "The map service is unavailable right now, so the address could not be checked. Try again in a moment.");
+  }
+  const hit = Array.isArray(hits) ? hits[0] : undefined;
+  const latitude = Number(hit?.lat),
+    longitude = Number(hit?.lon);
+  if (!hit || !Number.isFinite(latitude) || !Number.isFinite(longitude))
+    throw new AppError(422, "That address was not found on the map. Check the street, postcode and city.");
+  const iso = String(hit.address?.["ISO3166-2-lvl4"] || "");
+  return { latitude, longitude, canton: iso.startsWith("CH-") ? iso.slice(3) : "CH" };
+}
+
 export class PlatformCommunity {
   constructor(
     private store: Store,
@@ -139,36 +167,8 @@ export class PlatformCommunity {
   async places(): Promise<MemberPlace[]> {
     return (await this.store.list(PLATFORM_SCOPE, PLACE)).map(place);
   }
-  // Where the address is, from OpenStreetMap's Nominatim. Only the address
-  // of the place is sent.
-  private async locate(input: MemberPlaceInput) {
-    const url = `${NOMINATIM}?${new URLSearchParams({
-      street: input.street_address,
-      postalcode: input.postal_code,
-      city: input.city,
-      country: "Switzerland",
-      format: "jsonv2",
-      limit: "1",
-      addressdetails: "1",
-    })}`;
-    let hits: any;
-    try {
-      const res = await this.http(url, { headers: { "user-agent": "Mihrab/1.0 (member places)" }, signal: AbortSignal.timeout(12_000) });
-      if (!res.ok) throw new Error(String(res.status));
-      hits = await res.json();
-    } catch {
-      throw new AppError(502, "The map service is unavailable right now, so the address could not be checked. Try again in a moment.");
-    }
-    const hit = Array.isArray(hits) ? hits[0] : undefined;
-    const latitude = Number(hit?.lat),
-      longitude = Number(hit?.lon);
-    if (!hit || !Number.isFinite(latitude) || !Number.isFinite(longitude))
-      throw new AppError(422, "That address was not found on the map. Check the street, postcode and city.");
-    const iso = String(hit.address?.["ISO3166-2-lvl4"] || "");
-    return { latitude, longitude, canton: iso.startsWith("CH-") ? iso.slice(3) : "CH" };
-  }
   async addPlace(input: MemberPlaceInput) {
-    const where = await this.locate(input);
+    const where = await locateAddress(this.http, input);
     // A mosque makes no halal claim.
     const data = input.type === "mosque" ? { ...input, claim: undefined, certifier: null, ...where } : { ...input, ...where };
     return place(await transaction(this.store, PLATFORM_SCOPE, async (tx) => tx.put(resource(PLATFORM_SCOPE, PLACE, input.name, data))));

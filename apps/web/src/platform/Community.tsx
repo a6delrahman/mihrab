@@ -48,7 +48,8 @@ function StarInput({ value, onChange, t }: { value: number; onChange: (n: number
   );
 }
 
-export function Reviews(props: { subject: { id: string; kind: ReviewSubjectKind; name: string }; author: string; lang: string; t: PStrings }) {
+// `locked` closes the form and says why (an event not yet attended).
+export function Reviews(props: { subject: { id: string; kind: ReviewSubjectKind; name: string }; author: string; lang: string; locked?: string; t: PStrings }) {
   const { subject, t } = props;
   const c = t.community;
   const queryClient = useQueryClient();
@@ -107,8 +108,10 @@ export function Reviews(props: { subject: { id: string; kind: ReviewSubjectKind;
           ))}
         </ul>
       )}
+      {props.locked && <p className="pf-reviews__locked">{props.locked}</p>}
       <form
         className="pf-reviewform"
+        hidden={!!props.locked}
         onSubmit={(e) => {
           e.preventDefault();
           if (rating) post.mutate();

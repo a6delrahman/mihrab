@@ -63,6 +63,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-16 | Members can add a missing place, and must say what its halal claim rests on | OpenStreetMap misses most of what local Muslims know. Three places the owner uses were absent.      |
 | 2026-11-16 | No sample reviews on real places                                         | An invented review of a real business misleads, even when it is labelled as a sample.                  |
 | 2026-11-16 | Reviews are stars from 1 to 5 with optional text, for places and mosques | Scholars and teachers will get endorsements, not stars, when their areas are built.                    |
+| 2026-11-16 | Sample events name a city but no real organisation, venue or address     | An invented event must not look as if a real mosque or business is holding it.                         |
+| 2026-11-16 | Only someone who marked "I attended" can review an event, after it starts | A review of an event should come from a person who was there. The server enforces it.                  |
 
 ### Still open
 
@@ -78,8 +80,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 1    | Welcome, mock sign-in and register, Home          | Done (15 Nov 2026)  |
 | 2    | Find: halal places, and a page for mosques        | Done (15 Nov 2026)  |
 | 3    | Reviews, and adding a place                       | Done (16 Nov 2026)  |
-| 4    | Gather: events                                    | Next                |
-| 5    | Learn, and Qur'an memorization                    |                     |
+| 4    | Gather: events                                    | Done (16 Nov 2026)  |
+| 5    | Learn, and Qur'an memorization                    | Next                |
 | 6    | Connect: teachers                                 |                     |
 | 7    | Nikah, with sample profiles only                  |                     |
 
@@ -101,6 +103,9 @@ Rules for every step:
 | Halal places                   | Real: 57 places from OpenStreetMap (15 November 2026) and 5 added by hand as member reports. None is a certificate.              | The same as a seed, plus places added and claimed by owners and users, and certificates where a certifier confirms them. |
 | Reviews                        | Real and stored, but only the one person on this computer writes them. The author is the mock sign-in's name. Anyone using the app can add or remove them. | Tied to a verified account. One review per person and place. Reporting, moderation, and the owner's right to reply. |
 | Places added by members        | Real and stored. Shown at once, labelled "Member report". The address is checked against OpenStreetMap; nothing else is. | A review queue before a place goes public, duplicate detection, and owners who can claim their listing. |
+| Events                         | Ten invented events, labelled "Sample", dated from today so some are always ahead and two behind. Events a member adds are real and stored. | Events posted by organisations with an account, checked before they go public. |
+| "I'm interested" and "I attended" | Stored under the mock sign-in's name. Anyone can say they attended.                                               | Real sign-ups, with places limited where needed, and attendance confirmed by the organiser.      |
+| Paid events                    | The price is shown as text. Nothing is sold.                                                                            | Tickets and payment, with the organiser paid out and refunds handled.                            |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -188,6 +193,30 @@ Storage: both live in Foundry's store (HelixDB), in a scope named `platform`, as
 | `DELETE /api/platform/places/:id`              | Remove a member's place and its reviews            |
 
 Not built: correcting an existing place, replying to a review, and reporting a review or place. Production needs all three.
+
+## Step 4: what was built
+
+The Gather area, at `/gather` (upcoming) and `/gather/past`. Code is in `apps/web/src/platform/Gather.tsx`, `apps/api/src/services/platformEvents.ts` and `apps/api/src/services/sampleEvents.ts`.
+
+- **The list.** Events in date order, with search by title, city, canton or postcode, and a filter by kind: faith, learning, health, fitness, social, trips.
+- **Sample events.** Ten invented events show how the area works. Each is labelled "Sample", is in the three languages, and names only a city. Their dates are counted from today.
+- **Interest.** Before an event, **I'm interested**; after it, **I attended**. The card shows how many people did.
+- **Reviews.** Reviews of an event are open only after it has started, and only to someone who marked that they attended. The same reviews as for places are used.
+- **Add an event.** A form for a real event: title, kind, date and times, venue and address, organiser, price and description. The address is looked up on OpenStreetMap, as for places. A member's event shows a map and can be removed, with its reviews.
+- **Home** shows the next three events.
+
+Dates and times are wall-clock times in Switzerland, kept as text (`2026-11-18`, `19:00`), so they do not shift with the viewer's own timezone.
+
+Storage: member events are records of kind `platformEvent`, and who is interested is one `platformInterest` record for each event, both in the `platform` scope.
+
+| API                                             | Does                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| `GET /api/platform/events?when=&q=&category=`   | Events, upcoming (the default) or past, with `lang` and `viewer` |
+| `POST /api/platform/events`                     | Add an event                                                 |
+| `DELETE /api/platform/events/:id`               | Remove a member's event, with its interest and reviews       |
+| `POST /api/platform/events/interest`            | Turn "I'm interested" or "I attended" on or off              |
+
+Not built: editing an event, repeating events, a limit on places, events tied to a mosque in the directory, a calendar export, and trips as bookable packages (which need a licensed travel partner).
 
 ## Notes for the production build
 

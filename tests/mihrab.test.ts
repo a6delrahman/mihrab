@@ -51,6 +51,7 @@ import { createApp } from "../apps/api/src/app.js";
 import { PrayerQuerySchema, prayerTimes } from "../apps/api/src/routes/prayer.js";
 import { PlaceQuerySchema, findPlaces } from "../apps/api/src/routes/places.js";
 import { PlatformCommunity } from "../apps/api/src/services/platformCommunity.js";
+import { PlatformEvents } from "../apps/api/src/services/platformEvents.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
 import { composeHref } from "../apps/web/src/mihrab/ExpertFinderModal.js";
@@ -643,6 +644,64 @@ describe("catalog and multi-hop retrieval", () => {
     expect((await get(`/api/platform/reviews?subject=${added.node_id}`)).count).toBe(0);
     expect((await get("/api/places/halal?q=glattbrugg")).total).toBe(0);
     expect((await app.inject({ method: "DELETE", url: `/api/platform/places/${added.id}` })).statusCode).toBe(404);
+    own.close();
+  });
+  it("lists events, keeps who is interested, and lets only attendees review", async () => {
+    const own = new MihrabCorpus({ dir });
+    const map = (async () => new Response(JSON.stringify([{ lat: "47.4367", lon: "8.5696", address: { "ISO3166-2-lvl4": "CH-ZH" } }]), { status: 200 })) as typeof fetch;
+    // Noon on 16 November 2026 in Switzerland.
+    const noon = Date.parse("2026-11-16T11:00:00Z");
+    const store = new MemoryStore();
+    const app = await createApp(store, {
+      mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch), community: new PlatformCommunity(store, map), events: new PlatformEvents(store, map, () => noon) },
+    });
+    const post = (url: string, payload: unknown) => app.inject({ method: "POST", url, payload: payload as any });
+    const get = async (url: string) => (await app.inject({ url })).json();
+
+    // Samples are dated from today: two behind, the rest ahead, soonest first.
+    const upcoming = await get("/api/platform/events?viewer=Amina");
+    expect(upcoming.items.length).toBe(8);
+    expect(upcoming.items[0]).toMatchObject({ id: "event:sample:sisters-swimming", date: "2026-11-18", sample: true, past: false, interested: 0, mine: false, venue: null, distance_km: null });
+    expect(upcoming.items.every((e: any, i: number, all: any[]) => !i || all[i - 1].date <= e.date)).toBe(true);
+    const past = await get("/api/platform/events?when=past");
+    expect(past.items.map((e: any) => e.id)).toEqual(["event:sample:open-mosque-day", "event:sample:uetliberg-hike"]);
+    expect((await get("/api/platform/events?category=health")).total).toBe(2);
+    expect((await get("/api/platform/events?q=geneve")).items.map((e: any) => e.id)).toEqual(["event:sample:new-muslims-meetup"]);
+    expect((await get("/api/platform/events?lang=de")).items[0].title).toBe("Schwimmabend für Schwestern");
+    expect((await get("/api/platform/events?lat=47.4988&lon=8.7237")).items[0].distance_km).toBe(0);
+
+    // Interest, on and off.
+    const swim = "event:sample:sisters-swimming";
+    expect((await post("/api/platform/events/interest", { id: swim, name: "Amina", on: true })).json()).toEqual({ interested: 1, mine: true });
+    await post("/api/platform/events/interest", { id: swim, name: "Amina", on: true });
+    await post("/api/platform/events/interest", { id: swim, name: "Bilal", on: true });
+    expect((await get("/api/platform/events?viewer=Amina")).items[0]).toMatchObject({ interested: 2, mine: true });
+    expect((await post("/api/platform/events/interest", { id: swim, name: "Amina", on: false })).json()).toEqual({ interested: 1, mine: false });
+    expect((await post("/api/platform/events/interest", { id: "event:sample:nope", name: "Amina", on: true })).statusCode).toBe(404);
+
+    // Reviews: not before the event, and only from someone who attended.
+    const review = (id: string, author: string) => post("/api/platform/reviews", { subject: { id, kind: "event", name: "An event" }, rating: 5, author });
+    expect((await review(swim, "Bilal")).statusCode).toBe(409);
+    const hike = "event:sample:uetliberg-hike";
+    expect((await review(hike, "Amina")).statusCode).toBe(403);
+    await post("/api/platform/events/interest", { id: hike, name: "Amina", on: true });
+    expect((await review(hike, "Amina")).statusCode).toBe(200);
+    expect((await get(`/api/platform/reviews?subject=${hike}`)).count).toBe(1);
+
+    // A member's event: located, listed among the others, and removable.
+    const input = { title: "Qur'an circle for beginners", category: "learning", date: "2026-11-17", start: "19:00", end: "20:30", venue: "Community room", street_address: "Müllackerstrasse 36", postal_code: "8152", city: "Glattbrugg", organizer: "Islamisches Zentrum Zürich", added_by: "Amina" };
+    expect((await post("/api/platform/events", { ...input, end: "18:00" })).statusCode).toBe(400);
+    const added = (await post("/api/platform/events", input)).json();
+    expect(added).toMatchObject({ title: "Qur'an circle for beginners", canton: "ZH", latitude: 47.4367, sample: false, price: "", end: "20:30" });
+    const listed = await get("/api/platform/events");
+    expect(listed.total).toBe(9);
+    expect(listed.items[0]).toMatchObject({ id: added.id, venue: "Community room", added_by: "Amina" });
+    expect((await get("/api/platform/events?q=8152")).total).toBe(1);
+    await post("/api/platform/events/interest", { id: added.id, name: "Amina", on: true });
+    const uuid = added.id.replace("event:user:", "");
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/events/${uuid}` })).json()).toEqual({ ok: true });
+    expect((await get("/api/platform/events")).total).toBe(8);
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/events/${uuid}` })).statusCode).toBe(404);
     own.close();
   });
   it("draws a source's direct links, the explaining ones first", async () => {

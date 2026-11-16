@@ -480,6 +480,7 @@
 }
 .pf-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   border-block-end: 1px solid var(--mihrab-border);
 }
@@ -958,4 +959,147 @@
 .pf-root .pf-reviewform .mh-error {
   margin: 0;
   font-size: 0.88rem;
+}
+
+/* ---------- Gather: events ---------- */
+.pf-date {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 58px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: var(--mihrab-primary-soft);
+  color: var(--mihrab-primary);
+  line-height: 1.15;
+}
+.pf-date span,
+.pf-date small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pf-date strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.pf-place.pf-event {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.pf-event__main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pf-event__main > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pf-sample {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px dashed var(--mihrab-accent);
+  color: var(--mihrab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pf-event__people {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--mihrab-muted);
+}
+.pf-eventdetail > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pf-eventdetail dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.pf-eventdetail dt {
+  padding-block-start: 3px;
+  color: var(--mihrab-muted);
+}
+.pf-eventdetail dd {
+  margin: 0;
+}
+.pf-eventdetail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.pf-root .pf-reviews__locked {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--mihrab-surface-sunken);
+  font-size: 0.84rem;
+  color: var(--mihrab-muted);
+}
+.pf-dialog__row.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pf-root .pf-field textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-bg);
+  color: var(--mihrab-text);
+  font-size: 0.95rem;
+  font-weight: 400;
+  resize: vertical;
+}
+.pf-root .pf-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pf-root .pf-section__head .pf-link {
+  font-weight: 400;
+}
+.pf-root .pf-card.pf-upnext {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.pf-upnext > div {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+@media (max-width: 640px) {
+  .pf-place.pf-event {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pf-event > .pf-interest {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 640px) {
+  /* The add button takes its own row, so the tabs never run off the screen. */
+  .pf-root .pf-tabs .pf-tabs__add {
+    order: -1;
+    flex: 1 1 100%;
+    margin: 0 0 4px;
+  }
 }

@@ -1,5 +1,5 @@
 // Calls for what members add: reviews, and places missing from the map.
-import type { MemberPlace, MemberPlaceInput, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
+import type { EventCategory, EventInput, MemberPlace, MemberPlaceInput, PlatformEvent, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
 import { json, send } from "../mihrab/api";
 
 export const fetchReviews = (subjectId: string) => fetch(`/api/platform/reviews?subject=${encodeURIComponent(subjectId)}`).then((r) => json<ReviewList>(r));
@@ -13,3 +13,21 @@ export const removeReview = (id: string) => send(`/api/platform/reviews/${encode
 export type MemberPlaceForm = Omit<MemberPlaceInput, "phone" | "website" | "email" | "certifier"> & { phone?: string; website?: string; email?: string; certifier?: string };
 export const addPlace = (place: MemberPlaceForm) => send("/api/platform/places", "POST", place).then((r) => json<MemberPlace & { node_id: string }>(r));
 export const removePlace = (id: string) => send(`/api/platform/places/${encodeURIComponent(id)}`, "DELETE").then((r) => json<{ ok: true }>(r));
+
+// ---------- Events ----------
+export function fetchEvents(opts: { lang: string; viewer: string; when: "upcoming" | "past"; q?: string; category?: EventCategory | null; lat?: number; lon?: number }) {
+  const p = new URLSearchParams({ lang: opts.lang, viewer: opts.viewer, when: opts.when });
+  if (opts.q?.trim()) p.set("q", opts.q.trim());
+  if (opts.category) p.set("category", opts.category);
+  if (opts.lat !== undefined && opts.lon !== undefined) {
+    p.set("lat", String(opts.lat));
+    p.set("lon", String(opts.lon));
+  }
+  return fetch(`/api/platform/events?${p}`).then((r) => json<{ items: PlatformEvent[]; total: number }>(r));
+}
+// What the form sends: an empty end time or price is left to the server.
+export type EventForm = Omit<EventInput, "end" | "description" | "price"> & { end?: string; description?: string; price?: string };
+export const addEvent = (event: EventForm) => send("/api/platform/events", "POST", event).then((r) => json<{ id: string }>(r));
+export const removeEvent = (id: string) => send(`/api/platform/events/${encodeURIComponent(id)}`, "DELETE").then((r) => json<{ ok: true }>(r));
+export const setInterest = (id: string, name: string, on: boolean) =>
+  send("/api/platform/events/interest", "POST", { id, name, on }).then((r) => json<{ interested: number; mine: boolean }>(r));

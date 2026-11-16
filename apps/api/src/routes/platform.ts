@@ -6,11 +6,17 @@
 //   DELETE /api/platform/reviews/:id
 //   POST   /api/platform/places                    add a mosque, restaurant, butcher or shop
 //   DELETE /api/platform/places/:id                remove a member's place and its reviews
+//   GET    /api/platform/events?when=&q=&category= events, upcoming or past
+//   POST   /api/platform/events                    add an event
+//   DELETE /api/platform/events/:id                remove a member's event
+//   POST   /api/platform/events/interest           "I'm interested" or "I attended", on or off
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MemberPlaceInputSchema, ReviewInputSchema, SubjectIdSchema, memberNodeId } from "../../../../packages/shared/src/platform.js";
+import { LANGS } from "../../../../packages/shared/src/mihrab.js";
+import { EVENT_CATEGORIES, EventInputSchema, MemberPlaceInputSchema, ReviewInputSchema, SubjectIdSchema, memberNodeId } from "../../../../packages/shared/src/platform.js";
 import { assert } from "../security.js";
 import type { PlatformCommunity } from "../services/platformCommunity.js";
+import type { PlatformEvents } from "../services/platformEvents.js";
 
 const IdsSchema = z
   .string()
@@ -18,14 +24,49 @@ const IdsSchema = z
   .transform((v) => v.split(",").filter(Boolean).slice(0, 200))
   .pipe(z.array(SubjectIdSchema));
 
-export function registerPlatformRoutes(app: FastifyInstance, community?: PlatformCommunity) {
+export const EventQuerySchema = z
+  .object({
+    lang: z.enum(LANGS).catch("en"),
+    viewer: z.string().trim().max(80).optional(),
+    q: z.string().trim().max(120).optional(),
+    category: z.enum(EVENT_CATEGORIES).optional(),
+    when: z.enum(["upcoming", "past"]).default("upcoming"),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lon: z.coerce.number().min(-180).max(180).optional(),
+  })
+  .refine((v) => (v.lat === undefined) === (v.lon === undefined), "Give both lat and lon, or neither");
+const InterestSchema = z.object({ id: SubjectIdSchema, name: z.string().trim().min(1).max(80), on: z.boolean() });
+
+export function registerPlatformRoutes(app: FastifyInstance, community?: PlatformCommunity, events?: PlatformEvents) {
+  const needEvents = () => {
+    assert(events, "Events are not available on this server", 501);
+    return events;
+  };
+  app.get("/api/platform/events", async (req: any) => {
+    const items = await needEvents().list(EventQuerySchema.parse(req.query ?? {}));
+    return { items, total: items.length };
+  });
+  app.post("/api/platform/events", async (req) => needEvents().add(EventInputSchema.parse(req.body)));
+  app.delete("/api/platform/events/:id", async (req: any) => {
+    await needEvents().remove(String(req.params.id));
+    return { ok: true };
+  });
+  app.post("/api/platform/events/interest", async (req) => {
+    const { id, name, on } = InterestSchema.parse(req.body);
+    return needEvents().setInterest(id, name, on);
+  });
   const need = () => {
     assert(community, "Reviews and member places are not available on this server", 501);
     return community;
   };
   app.get("/api/platform/reviews", async (req: any) => need().reviews(SubjectIdSchema.parse(req.query?.subject)));
   app.get("/api/platform/reviews/summary", async (req: any) => need().summaries(IdsSchema.parse(req.query?.ids ?? "")));
-  app.post("/api/platform/reviews", async (req) => need().addReview(ReviewInputSchema.parse(req.body)));
+  app.post("/api/platform/reviews", async (req) => {
+    const review = ReviewInputSchema.parse(req.body);
+    // An event is reviewed only by people who attended it.
+    if (review.subject.kind === "event") await needEvents().assertCanReview(review.subject.id, review.author);
+    return need().addReview(review);
+  });
   app.delete("/api/platform/reviews/:id", async (req: any) => {
     await need().removeReview(String(req.params.id));
     return { ok: true };

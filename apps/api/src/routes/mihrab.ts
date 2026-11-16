@@ -41,6 +41,7 @@ import { registerPrayerRoutes } from "./prayer.js";
 import { registerPlaceRoutes } from "./places.js";
 import { registerPlatformRoutes } from "./platform.js";
 import { PlatformCommunity } from "../services/platformCommunity.js";
+import { PlatformEvents } from "../services/platformEvents.js";
 import type { Store } from "../store.js";
 
 export type MihrabDeps = {
@@ -51,6 +52,7 @@ export type MihrabDeps = {
   chats?: MihrabHistory;
   // Reviews and member places (the platform around Mihrab).
   community?: PlatformCommunity;
+  events?: PlatformEvents;
 };
 export function mihrabDeps(): MihrabDeps {
   // MIHRAB_EMBED_PROVIDER picks the query embedder; it must match the
@@ -81,7 +83,7 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
   registerExpertRoutes(app, corpus, community);
   registerPrayerRoutes(app);
   registerPlaceRoutes(app, corpus, community);
-  registerPlatformRoutes(app, community);
+  registerPlatformRoutes(app, community, deps.events ?? (store ? new PlatformEvents(store) : undefined));
   const langOf = (q: any) => z.enum(LANGS).catch("en").parse(q?.lang);
 
   // ---------- Library ----------
