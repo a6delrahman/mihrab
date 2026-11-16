@@ -50,6 +50,7 @@ import { MihrabLibrary } from "../apps/api/src/services/mihrabLibrary.js";
 import { createApp } from "../apps/api/src/app.js";
 import { PrayerQuerySchema, prayerTimes } from "../apps/api/src/routes/prayer.js";
 import { PlaceQuerySchema, findPlaces } from "../apps/api/src/routes/places.js";
+import { PlatformCommunity } from "../apps/api/src/services/platformCommunity.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
 import { composeHref } from "../apps/web/src/mihrab/ExpertFinderModal.js";
@@ -584,6 +585,65 @@ describe("catalog and multi-hop retrieval", () => {
     expect(await find({ lat: "47.3779", lon: "8.5403" })).toEqual(["place:osm:node:1", "place:osm:way:3", "place:osm:node:2"]);
     expect(() => PlaceQuerySchema.parse({ lon: "8" })).toThrow();
     expect(() => PlaceQuerySchema.parse({ category: "bar" })).toThrow();
+  });
+  it("keeps members' reviews and places, and lists the places in Find", async () => {
+    const own = new MihrabCorpus({ dir });
+    const asked: string[] = [];
+    // Nominatim, stubbed: Glattbrugg is found, "Nowhere" is not.
+    const map = (async (url: any) => {
+      asked.push(String(url));
+      const hit = String(url).includes("Nowhere") ? [] : [{ lat: "47.4367", lon: "8.5696", address: { "ISO3166-2-lvl4": "CH-ZH" } }];
+      return new Response(JSON.stringify(hit), { status: 200 });
+    }) as typeof fetch;
+    const store = new MemoryStore();
+    const app = await createApp(store, { mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch), community: new PlatformCommunity(store, map) } });
+    const post = (url: string, payload: unknown) => app.inject({ method: "POST", url, payload: payload as any });
+    const get = async (url: string) => (await app.inject({ url })).json();
+
+    // Reviews of a place from the corpus.
+    const subject = { id: "place:osm:node:1", kind: "place", name: "Saray Grill" };
+    const first = (await post("/api/platform/reviews", { subject, rating: 5, text: "  Fresh and friendly. ", author: "Amina" })).json();
+    expect(first).toMatchObject({ rating: 5, text: "Fresh and friendly.", author: "Amina", subject });
+    await post("/api/platform/reviews", { subject, rating: 2, author: "Bilal" });
+    const both = await get("/api/platform/reviews?subject=place:osm:node:1");
+    expect(both).toMatchObject({ count: 2, average: 3.5 });
+    expect(both.items.map((r: any) => r.author).sort()).toEqual(["Amina", "Bilal"]);
+    expect(await get("/api/platform/reviews?subject=place:osm:node:2")).toEqual({ count: 0, average: null, items: [] });
+    expect(await get("/api/platform/reviews/summary?ids=place:osm:node:1,place:osm:node:2")).toEqual({ "place:osm:node:1": { count: 2, average: 3.5 } });
+    expect((await post("/api/platform/reviews", { subject, rating: 6, author: "Amina" })).statusCode).toBe(400);
+    expect((await post("/api/platform/reviews", { subject: { ...subject, id: "ayah:1:1" }, rating: 4, author: "Amina" })).statusCode).toBe(400);
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/reviews/${first.id}` })).json()).toEqual({ ok: true });
+    expect((await get("/api/platform/reviews?subject=place:osm:node:1")).count).toBe(1);
+
+    // A shop needs its halal claim; an address the map does not know is refused.
+    const shop = { type: "shop", name: "Glatt Markt", street_address: "Müllackerstrasse 1", postal_code: "8152", city: "Glattbrugg", added_by: "Amina" };
+    expect((await post("/api/platform/places", shop)).statusCode).toBe(400);
+    expect((await post("/api/platform/places", { ...shop, claim: "owner", city: "Nowhere" })).statusCode).toBe(422);
+    const added = (await post("/api/platform/places", { ...shop, claim: "certificate", certifier: "Halal Certification Services", website: "" })).json();
+    expect(added).toMatchObject({ node_id: `place:user:${added.id}`, canton: "ZH", latitude: 47.4367, website: null });
+    expect(asked.at(-1)).toContain("postalcode=8152");
+    const mosque = (await post("/api/platform/places", { type: "mosque", name: "Glattbrugg Mosque", street_address: "Müllackerstrasse 36", postal_code: "8152", city: "Glattbrugg", claim: "owner", added_by: "Amina" })).json();
+    expect(mosque.claim).toBeUndefined();
+
+    // Both show up in Find, by search, filter and distance.
+    const halal = await get("/api/places/halal?q=glattbrugg");
+    expect(halal).toMatchObject({ total: 1, items: [{ node_id: added.node_id, halal_status: "member", claim: "certificate", certifier: "Halal Certification Services", category: "shop", distance_km: null }] });
+    expect((await get("/api/places/halal?status=only")).items.map((x: any) => x.node_id)).toEqual(["place:osm:node:1"]);
+    expect((await get("/api/places/halal?category=butcher")).total).toBe(1);
+    const near = await get("/api/places/halal?lat=47.4367&lon=8.5696");
+    expect(near.total).toBe(4);
+    expect(near.items[0]).toMatchObject({ node_id: added.node_id, distance_km: 0 });
+    expect((await get("/api/experts/switzerland?type=mosque&q=glattbrugg")).items).toMatchObject([{ node_id: mosque.node_id, verified_tier: "member", institution_type: "mosque" }]);
+    expect((await get("/api/experts/switzerland?type=umbrella_federation")).total).toBe(2);
+    expect((await get("/api/experts/switzerland?lat=47.4367&lon=8.5696")).items[0].node_id).toBe(mosque.node_id);
+
+    // Removing a place removes its reviews.
+    await post("/api/platform/reviews", { subject: { id: added.node_id, kind: "place", name: "Glatt Markt" }, rating: 4, author: "Amina" });
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/places/${added.id}` })).json()).toEqual({ ok: true });
+    expect((await get(`/api/platform/reviews?subject=${added.node_id}`)).count).toBe(0);
+    expect((await get("/api/places/halal?q=glattbrugg")).total).toBe(0);
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/places/${added.id}` })).statusCode).toBe(404);
+    own.close();
   });
   it("draws a source's direct links, the explaining ones first", async () => {
     const r = (await new MihrabRetriever(corpus).node("tafsir:ibn_kathir_en:1:1", "en"))!;

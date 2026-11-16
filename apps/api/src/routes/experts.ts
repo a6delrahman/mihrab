@@ -10,6 +10,7 @@ import {
 } from "../../../../packages/shared/src/mihrab.js";
 import { AppError } from "../security.js";
 import type { MihrabCorpus } from "../services/mihrabCorpus.js";
+import { asInstitution, distanceKm, matchesWords, type PlatformCommunity } from "../services/platformCommunity.js";
 
 const flag = z.preprocess((v) => v === "true" || v === "1" || v === true, z.boolean());
 export const ExpertQuerySchema = z
@@ -70,9 +71,23 @@ export async function findExperts(corpus: MihrabCorpus, query: z.infer<typeof Ex
   })) as SwissInstitution[];
 }
 
-export function registerExpertRoutes(app: FastifyInstance, corpus: MihrabCorpus) {
+// The directory together with the mosques members added in the app.
+export async function findAllExperts(corpus: MihrabCorpus, community: PlatformCommunity | undefined, query: z.infer<typeof ExpertQuerySchema>) {
+  const found = await findExperts(corpus, query);
+  if (!community || (query.type && query.type !== "mosque")) return found;
+  const near = query.lat !== undefined && query.lon !== undefined ? { lat: query.lat, lon: query.lon } : null;
+  const added = (await community.places())
+    .filter((p) => p.type === "mosque" && matchesWords(p, query.q) && (!query.only_with_contact || p.phone || p.email || p.website))
+    .map((p) => ({ ...asInstitution(p), distance_km: near ? distanceKm(near, p) : null }));
+  if (!added.length) return found;
+  // Nearest first; without a position, members' mosques follow the directory's own order.
+  const items = near ? [...found, ...added].sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0)) : [...found, ...added];
+  return items.slice(0, 100);
+}
+
+export function registerExpertRoutes(app: FastifyInstance, corpus: MihrabCorpus, community?: PlatformCommunity) {
   app.get("/api/experts/switzerland", async (req: any) => {
-    const items = await findExperts(corpus, ExpertQuerySchema.parse(req.query));
+    const items = await findAllExperts(corpus, community, ExpertQuerySchema.parse(req.query));
     return { items, total: items.length };
   });
 }

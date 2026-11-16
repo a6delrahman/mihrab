@@ -39,6 +39,8 @@ import { MihrabNotes } from "../services/mihrabNotes.js";
 import { registerExpertRoutes } from "./experts.js";
 import { registerPrayerRoutes } from "./prayer.js";
 import { registerPlaceRoutes } from "./places.js";
+import { registerPlatformRoutes } from "./platform.js";
+import { PlatformCommunity } from "../services/platformCommunity.js";
 import type { Store } from "../store.js";
 
 export type MihrabDeps = {
@@ -47,6 +49,8 @@ export type MihrabDeps = {
   router: LLMProviderRouter;
   library?: MihrabLibrary;
   chats?: MihrabHistory;
+  // Reviews and member places (the platform around Mihrab).
+  community?: PlatformCommunity;
 };
 export function mihrabDeps(): MihrabDeps {
   // MIHRAB_EMBED_PROVIDER picks the query embedder; it must match the
@@ -72,9 +76,12 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
     return chats;
   };
   app.addHook("onClose", async () => corpus.close());
-  registerExpertRoutes(app, corpus);
+  // Reviews and member places live in Foundry's store too.
+  const community = deps.community ?? (store ? new PlatformCommunity(store) : undefined);
+  registerExpertRoutes(app, corpus, community);
   registerPrayerRoutes(app);
-  registerPlaceRoutes(app, corpus);
+  registerPlaceRoutes(app, corpus, community);
+  registerPlatformRoutes(app, community);
   const langOf = (q: any) => z.enum(LANGS).catch("en").parse(q?.lang);
 
   // ---------- Library ----------

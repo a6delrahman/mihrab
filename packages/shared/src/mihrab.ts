@@ -408,7 +408,8 @@ export type SwissInstitution = {
   languages: string[];
   umbrella_affiliation: string | null;
   services_offered: string[];
-  verified_tier: "curated_official" | "osm_community";
+  // "member": added by a member of the platform (packages/shared/src/platform.ts).
+  verified_tier: "curated_official" | "osm_community" | "member";
   distance_km: number | null;
 };
 
@@ -440,6 +441,11 @@ export type HalalPlace = {
   opening_hours: string | null;
   osm_url: string;
   source: string;
+  // Only on places a member added in the app: what the member says the halal
+  // claim rests on, the certifier if any, and who added it.
+  claim?: "owner" | "certificate" | "community" | null;
+  certifier?: string | null;
+  added_by?: string;
   distance_km: number | null;
 };
 

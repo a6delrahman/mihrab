@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/shared/src/mihrab.js";
 import { AppError } from "../security.js";
 import type { MihrabCorpus } from "../services/mihrabCorpus.js";
+import { asHalalPlace, distanceKm, matchesWords, type PlatformCommunity } from "../services/platformCommunity.js";
 
 export const PlaceQuerySchema = z
   .object({
@@ -77,6 +78,21 @@ export async function findPlaces(corpus: MihrabCorpus, query: z.infer<typeof Pla
   };
 }
 
-export function registerPlaceRoutes(app: FastifyInstance, corpus: MihrabCorpus) {
-  app.get("/api/places/halal", async (req: any) => findPlaces(corpus, PlaceQuerySchema.parse(req.query)));
+// The places from the corpus together with those members added in the app.
+export async function findAllPlaces(corpus: MihrabCorpus, community: PlatformCommunity | undefined, query: z.infer<typeof PlaceQuerySchema>) {
+  const found = await findPlaces(corpus, query);
+  if (!community || (query.status && query.status !== "member")) return found;
+  const near = query.lat !== undefined && query.lon !== undefined ? { lat: query.lat, lon: query.lon } : null;
+  const added = (await community.places())
+    .filter((p) => p.type !== "mosque" && (!query.category || p.type === query.category) && matchesWords(p, query.q))
+    .map((p) => ({ ...asHalalPlace(p), distance_km: near ? distanceKm(near, p) : null }));
+  if (!added.length) return found;
+  const items = [...found.items, ...added].sort((a, b) =>
+    near ? (a.distance_km ?? 0) - (b.distance_km ?? 0) : a.city.localeCompare(b.city) || a.name.localeCompare(b.name),
+  );
+  return { items: items.slice(0, 100), total: found.total + added.length };
+}
+
+export function registerPlaceRoutes(app: FastifyInstance, corpus: MihrabCorpus, community?: PlatformCommunity) {
+  app.get("/api/places/halal", async (req: any) => findAllPlaces(corpus, community, PlaceQuerySchema.parse(req.query)));
 }

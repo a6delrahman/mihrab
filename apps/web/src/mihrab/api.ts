@@ -23,7 +23,7 @@ import type {
   TraceEdge,
 } from "../../../../packages/shared/src/mihrab";
 
-async function json<T>(res: Response): Promise<T> {
+export async function json<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as any).error || `Request failed (HTTP ${res.status})`);
   return data as T;
@@ -132,7 +132,7 @@ export function fetchPrayerTimes(q: Record<string, string | number | undefined>)
 export const listNotes = (q = "") =>
   fetch(`/api/mihrab/notes${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`).then((r) => json<NoteSummary[]>(r));
 export const getNote = (id: string) => fetch(`/api/mihrab/notes/${encodeURIComponent(id)}`).then((r) => json<Note>(r));
-const send = (url: string, method: string, body?: unknown) =>
+export const send = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 export const createNote = (note: { title?: string; body: string; refs: NoteRef[] }) =>
   send("/api/mihrab/notes", "POST", note).then((r) => json<Note>(r));

@@ -1,9 +1,10 @@
 // The Find area: Swiss mosques and halal places, searched by postcode, city
-// or name, sorted by distance, with the chosen place shown on a map.
-import { useState } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Clock3, ExternalLink, Globe, LocateFixed, Mail, MapPin, Navigation, Phone, Search } from "lucide-react";
+// or name, sorted by distance, with the chosen place shown on a map beside
+// its reviews. Members can add a place that is missing.
+import { useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Clock3, ExternalLink, Globe, LocateFixed, Mail, MapPin, Navigation, Phone, Plus, Search, Trash2 } from "lucide-react";
 import {
   HALAL_STATUSES,
   PLACE_CATEGORIES,
@@ -13,10 +14,13 @@ import {
   type PlaceCategory,
   type SwissInstitution,
 } from "../../../../packages/shared/src/mihrab";
+import { isMemberNode, type ReviewSubjectKind, type ReviewSummary } from "../../../../packages/shared/src/platform";
 import { fetchExperts, fetchHalalPlaces } from "../mihrab/api";
 import { composeHref, readMailPrefs, telHref, useDebounced, webHref } from "../mihrab/ExpertFinderModal";
 import { STRINGS, type Strings } from "../mihrab/i18n";
 import { SWISS_PLACES, readPrefs } from "../mihrab/PrayerClock";
+import { fetchReviewSummaries, removePlace } from "./api";
+import { AddPlaceDialog, RatingLine, Reviews } from "./Community";
 import { Frame } from "./Platform";
 import type { PStrings } from "./i18n";
 
@@ -24,7 +28,8 @@ type Tab = "mosques" | "halal";
 // Where distances are measured from: the city chosen for prayer times, the
 // person's own position, or nowhere (an alphabetical list).
 type Origin = { kind: "city"; name: string; lat: number; lon: number } | { kind: "me"; lat: number; lon: number } | null;
-type Spot = { id: string; name: string; latitude: number; longitude: number };
+// The place chosen in the list.
+type Spot = { id: string; kind: ReviewSubjectKind; name: string; latitude: number; longitude: number; osmUrl?: string };
 
 function prayerCity(): Origin {
   const place = readPrefs().place;
@@ -33,11 +38,58 @@ function prayerCity(): Origin {
 }
 const address = (x: { street_address: string | null; postal_code: string | null; city: string }) =>
   [x.street_address, [x.postal_code, x.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-const kindName = (kind: string, t: PStrings) => t.find.kinds[kind] || kind.replace(/_/g, " ");
+const kindName = (kind: string, t: PStrings) => t.find.kinds[kind] || t.community.types[kind] || kind.replace(/_/g, " ");
+const halalSpot = (x: HalalPlace): Spot => ({ id: x.node_id, kind: "place", name: x.name, latitude: x.latitude, longitude: x.longitude, osmUrl: x.osm_url || undefined });
+const mosqueSpot = (x: SwissInstitution): Spot => ({ id: x.node_id, kind: "mosque", name: x.name, latitude: x.latitude, longitude: x.longitude });
 
 // The chosen place on an OpenStreetMap map. The map loads only once a place
 // is chosen, and is told the place's position, never the person's.
-function MapPanel({ spot, t, osmUrl }: { spot: Spot | null; t: PStrings; osmUrl?: string }) {
+function PlaceMap({ spot, t }: { spot: Spot; t: PStrings }) {
+  const { latitude: lat, longitude: lon } = spot;
+  const d = 0.004;
+  const embed = `https://www.openstreetmap.org/export/embed.html?bbox=${lon - d * 1.6},${lat - d},${lon + d * 1.6},${lat + d}&layer=mapnik&marker=${lat},${lon}`;
+  return (
+    <>
+      <iframe key={spot.id} title={spot.name} src={embed} loading="lazy" referrerPolicy="no-referrer" />
+      <div className="pf-map__links">
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`} target="_blank" rel="noopener noreferrer">
+          <Navigation size={14} aria-hidden /> {t.find.directions}
+        </a>
+        <a href={spot.osmUrl || `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={14} aria-hidden /> {t.find.openMap}
+        </a>
+      </div>
+    </>
+  );
+}
+
+// A place a member added in the app can be removed again, with its reviews.
+function RemovePlace({ spot, onRemoved, t }: { spot: Spot; onRemoved: () => void; t: PStrings }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => setAsking(false), [spot.id]);
+  const remove = useMutation({ mutationFn: () => removePlace(spot.id.split(":user:")[1]), onSuccess: onRemoved });
+  if (!asking)
+    return (
+      <button type="button" className="pf-link pf-remove" onClick={() => setAsking(true)}>
+        <Trash2 size={13} aria-hidden /> {t.community.removePlace}
+      </button>
+    );
+  return (
+    <p className="pf-confirm" role="alert">
+      <span>{t.community.confirmRemove}</span>
+      <button type="button" className="pf-btn" onClick={() => remove.mutate()} disabled={remove.isPending}>
+        {t.community.remove}
+      </button>
+      <button type="button" className="pf-btn is-quiet" onClick={() => setAsking(false)}>
+        {t.community.cancel}
+      </button>
+      {remove.error && <span className="mh-error">{(remove.error as Error).message}</span>}
+    </p>
+  );
+}
+
+function Detail(props: { spot: Spot | null; author: string; lang: Lang; onRemoved: () => void; t: PStrings }) {
+  const { spot, t } = props;
   if (!spot)
     return (
       <aside className="pf-map is-empty">
@@ -45,21 +97,12 @@ function MapPanel({ spot, t, osmUrl }: { spot: Spot | null; t: PStrings; osmUrl?
         <p>{t.find.selectHint}</p>
       </aside>
     );
-  const { latitude: lat, longitude: lon } = spot;
-  const d = 0.004;
-  const embed = `https://www.openstreetmap.org/export/embed.html?bbox=${lon - d * 1.6},${lat - d},${lon + d * 1.6},${lat + d}&layer=mapnik&marker=${lat},${lon}`;
   return (
     <aside className="pf-map">
       <strong dir="auto">{spot.name}</strong>
-      <iframe key={spot.id} title={spot.name} src={embed} loading="lazy" referrerPolicy="no-referrer" />
-      <div className="pf-map__links">
-        <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`} target="_blank" rel="noopener noreferrer">
-          <Navigation size={14} aria-hidden /> {t.find.directions}
-        </a>
-        <a href={osmUrl || `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} aria-hidden /> {t.find.openMap}
-        </a>
-      </div>
+      <PlaceMap spot={spot} t={t} />
+      <Reviews subject={{ id: spot.id, kind: spot.kind, name: spot.name.slice(0, 200) }} author={props.author} lang={props.lang} t={t} />
+      {isMemberNode(spot.id) && <RemovePlace spot={spot} onRemoved={props.onRemoved} t={t} />}
     </aside>
   );
 }
@@ -99,7 +142,17 @@ function Where({ x }: { x: { street_address: string | null; postal_code: string 
   );
 }
 
-function HalalCard({ place, selected, onSelect, t, m }: { place: HalalPlace; selected: boolean; onSelect: () => void; t: PStrings; m: Strings }) {
+type CardProps = { selected: boolean; onSelect: () => void; summary?: ReviewSummary; t: PStrings; m: Strings };
+
+function HalalCard({ place, selected, onSelect, summary, t, m }: CardProps & { place: HalalPlace }) {
+  // What the claim rests on: the status, and what the member who added it said.
+  const basis = [
+    place.claim ? t.community.memberLead : t.find.statusHints[place.halal_status],
+    place.claim && t.community.claimLines[place.claim],
+    place.claim === "certificate" && place.certifier && t.community.certifiedBy(place.certifier),
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <article className={`pf-place${selected ? " is-selected" : ""}`} onClick={onSelect}>
       <header>
@@ -108,11 +161,12 @@ function HalalCard({ place, selected, onSelect, t, m }: { place: HalalPlace; sel
             {place.name}
           </button>
         </h3>
-        <span className={`pf-halal is-${place.halal_status}`} title={`${t.find.basis}: ${t.find.statusHints[place.halal_status]}`}>
+        <span className={`pf-halal is-${place.halal_status}`} title={`${t.find.basis}: ${basis}`}>
           {t.find.statuses[place.halal_status]}
         </span>
       </header>
       <Where x={place} />
+      <RatingLine summary={summary} t={t} />
       <p className="pf-place__meta">
         <span className="mh-chip">{kindName(place.kind, t)}</span>
         {place.cuisine.slice(0, 4).map((c) => (
@@ -120,20 +174,22 @@ function HalalCard({ place, selected, onSelect, t, m }: { place: HalalPlace; sel
             {c.replace(/_/g, " ")}
           </span>
         ))}
+        {place.added_by && <span className="mh-muted">{t.community.addedBy(place.added_by)}</span>}
       </p>
       {place.opening_hours && (
         <p className="pf-place__hours" title={t.find.hours}>
           <Clock3 size={13} aria-hidden /> <span dir="ltr">{place.opening_hours}</span>
         </p>
       )}
-      {selected && <p className="pf-place__basis">{t.find.statusHints[place.halal_status]}</p>}
+      {selected && <p className="pf-place__basis">{basis}</p>}
       <Contact phone={place.phone} website={place.website} email={place.email} m={m} t={t} />
     </article>
   );
 }
 
-function MosqueCard({ inst, selected, onSelect, t, m }: { inst: SwissInstitution; selected: boolean; onSelect: () => void; t: PStrings; m: Strings }) {
+function MosqueCard({ inst, selected, onSelect, summary, t, m }: CardProps & { inst: SwissInstitution }) {
   const curated = inst.verified_tier === "curated_official";
+  const member = inst.verified_tier === "member";
   return (
     <article className={`pf-place${selected ? " is-selected" : ""}`} onClick={onSelect}>
       <header>
@@ -142,18 +198,21 @@ function MosqueCard({ inst, selected, onSelect, t, m }: { inst: SwissInstitution
             {inst.name}
           </button>
         </h3>
-        <span className={`mh-tier ${curated ? "is-curated" : "is-osm"}`} title={curated ? undefined : m.tierOsmHint}>
-          {curated ? m.tierCurated : m.tierOsm}
+        <span className={`mh-tier ${curated ? "is-curated" : "is-osm"}`} title={curated ? undefined : member ? m.tierMemberHint : m.tierOsmHint}>
+          {curated ? m.tierCurated : member ? t.community.tierMember : m.tierOsm}
         </span>
       </header>
       <Where x={inst} />
+      <RatingLine summary={summary} t={t} />
       <Contact phone={inst.phone} website={inst.website} email={inst.email} m={m} t={t} />
     </article>
   );
 }
 
-function FindBody({ tab, t, lang }: { tab: Tab; t: PStrings; lang: Lang }) {
+function FindBody({ tab, t, lang, author }: { tab: Tab; t: PStrings; lang: Lang; author: string }) {
   const m = STRINGS[lang];
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const q = useDebounced(query, 300);
   const [city] = useState(prayerCity);
@@ -162,7 +221,10 @@ function FindBody({ tab, t, lang }: { tab: Tab; t: PStrings; lang: Lang }) {
   const [locError, setLocError] = useState(false);
   const [category, setCategory] = useState<PlaceCategory | null>(null);
   const [status, setStatus] = useState<HalalStatus | null>(null);
-  const [spot, setSpot] = useState<(Spot & { osmUrl?: string }) | null>(null);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [adding, setAdding] = useState(false);
+  // A place just added: chosen as soon as the refreshed list holds it.
+  const [focusId, setFocusId] = useState<string | null>(null);
   const coords = origin ? { lat: origin.lat, lon: origin.lon } : {};
 
   const mosques = useQuery({
@@ -181,6 +243,24 @@ function FindBody({ tab, t, lang }: { tab: Tab; t: PStrings; lang: Lang }) {
   });
   const active = tab === "mosques" ? mosques : halal;
   const shown = active.data?.items.length ?? 0;
+  const ids = (active.data?.items || []).map((x) => x.node_id);
+  const summaries = useQuery({
+    queryKey: ["review-summaries", tab, ids.join(",")],
+    queryFn: () => fetchReviewSummaries(ids),
+    enabled: ids.length > 0,
+    placeholderData: (previous) => previous,
+  });
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ["find-mosques"] });
+    void queryClient.invalidateQueries({ queryKey: ["find-halal"] });
+  };
+  useEffect(() => {
+    if (!focusId) return;
+    const found = tab === "mosques" ? mosques.data?.items.find((x) => x.node_id === focusId) : halal.data?.items.find((x) => x.node_id === focusId);
+    if (!found) return;
+    setSpot(tab === "mosques" ? mosqueSpot(found as SwissInstitution) : halalSpot(found as HalalPlace));
+    setFocusId(null);
+  }, [focusId, tab, mosques.data, halal.data]);
 
   function locate() {
     if (!navigator.geolocation) return setLocError(true);
@@ -208,6 +288,9 @@ function FindBody({ tab, t, lang }: { tab: Tab; t: PStrings; lang: Lang }) {
         <Link to="/find/halal" className={tab === "halal" ? "is-on" : ""} aria-current={tab === "halal" ? "page" : undefined} onClick={() => setSpot(null)}>
           🍽️ {t.find.halal}
         </Link>
+        <button type="button" className="pf-btn pf-tabs__add" onClick={() => setAdding(true)}>
+          <Plus size={15} aria-hidden /> {t.community.addPlace}
+        </button>
       </nav>
       <div className="pf-find__controls">
         <form className="pf-search" onSubmit={(e) => e.preventDefault()}>
@@ -263,22 +346,42 @@ function FindBody({ tab, t, lang }: { tab: Tab; t: PStrings; lang: Lang }) {
           {active.data && !shown && <p className="mh-muted">{t.find.none}</p>}
           {tab === "mosques" &&
             mosques.data?.items.map((x) => (
-              <MosqueCard key={x.node_id} inst={x} t={t} m={m} selected={spot?.id === x.node_id} onSelect={() => setSpot({ id: x.node_id, name: x.name, latitude: x.latitude, longitude: x.longitude })} />
+              <MosqueCard key={x.node_id} inst={x} t={t} m={m} summary={summaries.data?.[x.node_id]} selected={spot?.id === x.node_id} onSelect={() => setSpot(mosqueSpot(x))} />
             ))}
           {tab === "halal" &&
             halal.data?.items.map((x) => (
-              <HalalCard
-                key={x.node_id}
-                place={x}
-                t={t}
-                m={m}
-                selected={spot?.id === x.node_id}
-                onSelect={() => setSpot({ id: x.node_id, name: x.name, latitude: x.latitude, longitude: x.longitude, osmUrl: x.osm_url })}
-              />
+              <HalalCard key={x.node_id} place={x} t={t} m={m} summary={summaries.data?.[x.node_id]} selected={spot?.id === x.node_id} onSelect={() => setSpot(halalSpot(x))} />
             ))}
         </div>
-        <MapPanel spot={spot} t={t} osmUrl={spot?.osmUrl} />
+        <Detail
+          spot={spot}
+          author={author}
+          lang={lang}
+          t={t}
+          onRemoved={() => {
+            setSpot(null);
+            refreshLists();
+          }}
+        />
       </div>
+      <AddPlaceDialog
+        open={adding}
+        initialType={tab === "mosques" ? "mosque" : "shop"}
+        author={author}
+        t={t}
+        onClose={() => setAdding(false)}
+        onAdded={(place) => {
+          setAdding(false);
+          // Show the whole list again, so the new place is in it, and choose it.
+          setQuery("");
+          setCategory(null);
+          setStatus(null);
+          setFocusId(place.node_id);
+          refreshLists();
+          const to = place.type === "mosque" ? "/find/mosques" : "/find/halal";
+          if ((tab === "mosques") !== (place.type === "mosque")) navigate(to);
+        }}
+      />
     </div>
   );
 }
@@ -287,5 +390,5 @@ export function Find() {
   const { pathname } = useLocation();
   const tab: Tab | null = /^\/find\/halal\/?$/.test(pathname) ? "halal" : /^\/find\/mosques\/?$/.test(pathname) ? "mosques" : null;
   if (!tab) return <Navigate to="/find/mosques" replace />;
-  return <Frame page="find">{({ t, lang }) => <FindBody tab={tab} t={t} lang={lang} />}</Frame>;
+  return <Frame page="find">{({ t, lang, session }) => <FindBody tab={tab} t={t} lang={lang} author={session?.name || t.guestName} />}</Frame>;
 }

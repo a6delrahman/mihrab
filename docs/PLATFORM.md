@@ -60,6 +60,9 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-15 | Register asks "What brings you here?", not for the person's religion     | Religion is sensitive personal data. Interests are enough to arrange Home.                             |
 | 2026-11-15 | Halal places come from OpenStreetMap only; none are invented or guessed  | A wrong halal claim does harm. A kebab shop is not listed as halal unless a mapper tagged it so.       |
 | 2026-11-15 | Each halal listing shows what its claim rests on                         | There is no single halal standard, so the person must be able to judge the claim.                      |
+| 2026-11-16 | Members can add a missing place, and must say what its halal claim rests on | OpenStreetMap misses most of what local Muslims know. Three places the owner uses were absent.      |
+| 2026-11-16 | No sample reviews on real places                                         | An invented review of a real business misleads, even when it is labelled as a sample.                  |
+| 2026-11-16 | Reviews are stars from 1 to 5 with optional text, for places and mosques | Scholars and teachers will get endorsements, not stars, when their areas are built.                    |
 
 ### Still open
 
@@ -74,8 +77,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 0    | Knowledge (Mihrab), prayer times, Swiss directory | Done                |
 | 1    | Welcome, mock sign-in and register, Home          | Done (15 Nov 2026)  |
 | 2    | Find: halal places, and a page for mosques        | Done (15 Nov 2026)  |
-| 3    | Reviews                                           | Next                |
-| 4    | Gather: events                                    |                     |
+| 3    | Reviews, and adding a place                       | Done (16 Nov 2026)  |
+| 4    | Gather: events                                    | Next                |
 | 5    | Learn, and Qur'an memorization                    |                     |
 | 6    | Connect: teachers                                 |                     |
 | 7    | Nikah, with sample profiles only                  |                     |
@@ -96,6 +99,8 @@ Rules for every step:
 | Prayer times                   | Real, from AlAdhan.com through the API.                                                                                 | The same, plus mosque timetables where a mosque publishes one.                                   |
 | Knowledge (Mihrab)             | Real.                                                                                                                   | The same, with a daily limit per visitor, since each question costs money.                       |
 | Halal places                   | Real: 57 places from OpenStreetMap (15 November 2026) and 5 added by hand as member reports. None is a certificate.              | The same as a seed, plus places added and claimed by owners and users, and certificates where a certifier confirms them. |
+| Reviews                        | Real and stored, but only the one person on this computer writes them. The author is the mock sign-in's name. Anyone using the app can add or remove them. | Tied to a verified account. One review per person and place. Reporting, moderation, and the owner's right to reply. |
+| Places added by members        | Real and stored. Shown at once, labelled "Member report". The address is checked against OpenStreetMap; nothing else is. | A review queue before a place goes public, duplicate detection, and owners who can claim their listing. |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -159,7 +164,30 @@ Three places the owner knows were missing, which shows the gap (16 November 2026
 - **Islamisches Zentrum Zürich, Glattbrugg** was not in OpenStreetMap at all. It was added by hand to the curated list in `scripts/ingest_swiss_directory.py`, with details from its own website.
 - **Optimal Food, Rümlang** and **AKSA Food** (four branches) are in OpenStreetMap as shops, but nobody tagged them halal, and their websites do not say halal. They were added to `MEMBER_PLACES` in `scripts/ingest_halal_places.py` and show as "Member report".
 
-Not built in this step: a form for adding or correcting a place. That comes with reviews in step 3; until then, places are added in the two scripts.
+A form for adding a place came in step 3. The six entries above stay in the two scripts.
+
+## Step 3: what was built
+
+Reviews and member places, both in the Find area. Code is in `apps/web/src/platform/Community.tsx`, `apps/web/src/platform/api.ts`, `apps/api/src/services/platformCommunity.ts`, `apps/api/src/routes/platform.ts` and `packages/shared/src/platform.ts`.
+
+- **Reviews.** Choosing a place shows its reviews under the map, with a form: one to five stars and optional text. Each card in the list shows the average and the number of reviews. A person can remove a review written under their own name.
+- **Add a place.** The **Add a place** button opens a form for a mosque, restaurant, butcher or shop: name, street, postcode, city, and optional phone, website and email. For anything but a mosque, the member must say what the halal claim rests on: the owner or staff said so, they saw a certificate (and may name the certifier), or it is known in the community.
+- **Where it shows.** A member's place appears in Find at once, beside the others, labelled "Member report" (or "Member" for a mosque) with the name of who added it and what they said the claim rests on. A member's mosque also appears in Mihrab's "Ask a Local Expert".
+- **The address** is looked up with OpenStreetMap's Nominatim service, which gives the map position and the canton. An address it does not know is refused. Only the address is sent.
+- **Removing.** A member's place can be removed in the app, and its reviews go with it. Places from OpenStreetMap and from the scripts cannot be removed there.
+
+Storage: both live in Foundry's store (HelixDB), in a scope named `platform`, as records of kind `platformReview` and `platformPlace`. A review points at what it is about by id (`place:…` or `inst:…`), so the same reviews can attach to events and teachers later.
+
+| API                                            | Does                                               |
+| ---------------------------------------------- | -------------------------------------------------- |
+| `GET /api/platform/reviews?subject=ID`         | Reviews of one place, newest first, with the average |
+| `GET /api/platform/reviews/summary?ids=A,B`    | Count and average for many places                  |
+| `POST /api/platform/reviews`                   | Add a review                                       |
+| `DELETE /api/platform/reviews/:id`             | Remove a review                                    |
+| `POST /api/platform/places`                    | Add a place                                        |
+| `DELETE /api/platform/places/:id`              | Remove a member's place and its reviews            |
+
+Not built: correcting an existing place, replying to a review, and reporting a review or place. Production needs all three.
 
 ## Notes for the production build
 

@@ -709,3 +709,253 @@
 .mh-root.pf-root[dir="rtl"] .pf-place [dir="ltr"] {
   font-size: inherit;
 }
+
+/* ---------- reviews and member places ---------- */
+.pf-root .pf-tabs .pf-tabs__add {
+  margin-inline-start: auto;
+  align-self: center;
+  margin-block-end: 6px;
+}
+.pf-stars {
+  display: inline-flex;
+  gap: 1px;
+  color: var(--mihrab-border);
+}
+.pf-stars svg.is-on {
+  color: var(--mihrab-accent);
+  fill: var(--mihrab-accent);
+}
+.pf-stars svg.is-half {
+  color: var(--mihrab-accent);
+  fill: color-mix(in oklab, var(--mihrab-accent) 45%, transparent);
+}
+.pf-rating {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--mihrab-muted);
+}
+.pf-rating strong {
+  color: var(--mihrab-text);
+}
+.pf-reviews {
+  display: grid;
+  gap: 10px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--mihrab-border);
+}
+.pf-reviews > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pf-root .pf-reviews h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.pf-reviews ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.pf-reviews li {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--mihrab-surface-sunken);
+}
+.pf-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.pf-root .pf-reviews li p {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pf-root .pf-iconlink {
+  margin-inline-start: auto;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--mihrab-muted);
+  cursor: pointer;
+}
+.pf-root .pf-iconlink:hover {
+  color: var(--mihrab-primary);
+}
+.pf-reviewform {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--mihrab-border);
+}
+.pf-reviewform > strong {
+  font-size: 0.88rem;
+}
+.pf-starinput {
+  display: inline-flex;
+  gap: 2px;
+}
+.pf-root .pf-starinput button {
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--mihrab-border);
+  cursor: pointer;
+}
+.pf-root .pf-starinput button.is-on {
+  color: var(--mihrab-accent);
+}
+.pf-starinput button.is-on svg {
+  fill: var(--mihrab-accent);
+}
+.pf-root .pf-reviewform textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-bg);
+  color: var(--mihrab-text);
+  font-size: 0.9rem;
+  resize: vertical;
+}
+.pf-reviewform__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pf-reviewform__foot small,
+.pf-dialog footer small {
+  color: var(--mihrab-muted);
+  font-size: 0.76rem;
+}
+.pf-root .pf-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pf-root .pf-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  color: var(--mihrab-muted);
+  font-size: 0.82rem;
+}
+.pf-root .pf-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+.pf-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+  color: var(--mihrab-text);
+}
+.pf-dialog > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pf-root .pf-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.pf-root .pf-dialog header p {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--mihrab-muted);
+}
+.pf-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+}
+.pf-dialog__row:has(input[type="tel"]) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pf-claims {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--mihrab-border);
+}
+.pf-claims legend {
+  padding: 0 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--mihrab-muted);
+}
+/* Foundry stacks and centres bare labels; a choice sits beside its button. */
+.pf-root .pf-claims > label:not(.pf-field) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 0.9rem;
+  text-align: start;
+}
+.pf-root .pf-claims > .pf-field {
+  margin-block-start: 6px;
+}
+.pf-dialog > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.pf-dialog > footer small {
+  flex: 1 1 200px;
+}
+@media (max-width: 640px) {
+  .pf-root .pf-tabs a {
+    padding: 8px 10px;
+  }
+  .pf-reviewform__foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.pf-root .pf-claims input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--mihrab-primary);
+}
+.pf-root .pf-claims > label:not(.pf-field) {
+  color: var(--mihrab-text);
+}
+.pf-root .pf-dialog .mh-error,
+.pf-root .pf-reviewform .mh-error {
+  margin: 0;
+  font-size: 0.88rem;
+}

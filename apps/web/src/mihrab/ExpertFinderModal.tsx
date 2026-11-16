@@ -61,12 +61,13 @@ export function useDebounced<T>(value: T, ms: number) {
 
 function Card({ inst, t, context, mail }: { inst: SwissInstitution; t: Strings; context: ExpertContext | null; mail: MailPrefs }) {
   const curated = inst.verified_tier === "curated_official";
+  const member = inst.verified_tier === "member";
   return (
     <article className="mh-expert">
       <header>
         <h3 dir="auto">{inst.name}</h3>
-        <span className={`mh-tier ${curated ? "is-curated" : "is-osm"}`} title={curated ? undefined : t.tierOsmHint}>
-          {curated ? t.tierCurated : t.tierOsm}
+        <span className={`mh-tier ${curated ? "is-curated" : "is-osm"}`} title={curated ? undefined : member ? t.tierMemberHint : t.tierOsmHint}>
+          {curated ? t.tierCurated : member ? t.tierMember : t.tierOsm}
         </span>
       </header>
       <p className="mh-expert__where">
