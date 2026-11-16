@@ -6,6 +6,9 @@ import type {
   ConversationSummary,
   InstitutionType,
   SwissInstitution,
+  HalalPlace,
+  HalalStatus,
+  PlaceCategory,
   Lang,
   LibraryBook,
   LibraryHit,
@@ -103,6 +106,19 @@ export function fetchExperts(opts: { q?: string; type?: InstitutionType | null; 
     p.set("lon", String(opts.lon));
   }
   return fetch(`/api/experts/switzerland?${p}`).then((r) => json<{ items: SwissInstitution[]; total: number }>(r));
+}
+
+// ---------- Halal places (the platform's Find area) ----------
+export function fetchHalalPlaces(opts: { q?: string; category?: PlaceCategory | null; status?: HalalStatus | null; lat?: number; lon?: number }) {
+  const p = new URLSearchParams();
+  if (opts.q?.trim()) p.set("q", opts.q.trim());
+  if (opts.category) p.set("category", opts.category);
+  if (opts.status) p.set("status", opts.status);
+  if (opts.lat !== undefined && opts.lon !== undefined) {
+    p.set("lat", String(opts.lat));
+    p.set("lon", String(opts.lon));
+  }
+  return fetch(`/api/places/halal?${p}`).then((r) => json<{ items: HalalPlace[]; total: number }>(r));
 }
 
 // ---------- Prayer times ----------

@@ -412,6 +412,37 @@ export type SwissInstitution = {
   distance_km: number | null;
 };
 
+// ---------- Halal places (the platform's Find area) ----------
+export const PLACE_CATEGORIES = ["restaurant", "butcher", "shop"] as const;
+export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
+// What the halal claim rests on. No entry is a certificate. Those from
+// OpenStreetMap are community reports: "only" means everything is halal,
+// "options" that halal food is offered, "name" that only the place's own name
+// says so. "member" is a place a member of the platform reported as halal.
+export const HALAL_STATUSES = ["only", "options", "name", "member"] as const;
+export type HalalStatus = (typeof HALAL_STATUSES)[number];
+export type HalalPlace = {
+  node_id: string;
+  name: string;
+  category: PlaceCategory;
+  kind: string;
+  cuisine: string[];
+  halal_status: HalalStatus;
+  canton: string;
+  city: string;
+  postal_code: string | null;
+  street_address: string | null;
+  latitude: number;
+  longitude: number;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  opening_hours: string | null;
+  osm_url: string;
+  source: string;
+  distance_km: number | null;
+};
+
 // ---------- Prayer times (AlAdhan.com) ----------
 // Calculation methods offered, as AlAdhan numbers them; the first is the default.
 export const PRAYER_METHODS = [

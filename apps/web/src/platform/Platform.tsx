@@ -11,6 +11,7 @@ import { STRINGS } from "../mihrab/i18n";
 import { SALAH, SWISS_PLACES, clockIn, minutesOf, nextDay, placeName, placeQuery, readPrefs, span, type Prefs } from "../mihrab/PrayerClock";
 import { AREAS, PLATFORM, readSession, register, signIn, signInAsGuest, signOut, type AreaId, type Session } from "./config";
 import { PSTRINGS, type PStrings } from "./i18n";
+import { Find } from "./Find";
 import "../styles/mihrab-theme.css";
 import "../mihrab/mihrab.css";
 import "./platform.css";
@@ -62,7 +63,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function Frame(props: { page: string; children: (ctx: { t: PStrings; lang: Lang; session: Session | null }) => ReactNode }) {
+export function Frame(props: { page: string; children: (ctx: { t: PStrings; lang: Lang; session: Session | null }) => ReactNode }) {
   const { lang, setLang, theme, setTheme } = usePrefs();
   const navigate = useNavigate();
   const t = PSTRINGS[lang];
@@ -367,10 +368,12 @@ function Home() {
               <p>{t.homeLead}</p>
             </section>
             <TodayCard t={t} lang={lang} />
-            <nav className="pf-quick" aria-label={t.areas.knowledge.name}>
+            <nav className="pf-quick" aria-label={t.allAreas}>
               <Link to="/mihrab">📖 {ask}</Link>
               <Link to="/mihrab/library">📚 {library}</Link>
               <Link to="/mihrab/notebook">📝 {notebook}</Link>
+              <Link to="/find/mosques">🕌 {t.find.findMosque}</Link>
+              <Link to="/find/halal">🍽️ {t.find.halal}</Link>
             </nav>
             {mine.length > 0 && (
               <section className="pf-section">
@@ -429,11 +432,11 @@ function AreaPage() {
   );
 }
 
-export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" }) {
+export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" | "find" }) {
   if (page === "welcome") return <Welcome />;
   if (page === "login" || page === "register") {
     if (readSession()) return <Navigate to="/home" replace />;
     return <Frame page={page}>{({ t }) => <AuthForm mode={page} t={t} />}</Frame>;
   }
-  return <RequireSession>{page === "home" ? <Home /> : <AreaPage />}</RequireSession>;
+  return <RequireSession>{page === "home" ? <Home /> : page === "find" ? <Find /> : <AreaPage />}</RequireSession>;
 }

@@ -49,6 +49,7 @@ import { ring1Bundle } from "../apps/api/src/services/mihrabFoundry.js";
 import { MihrabLibrary } from "../apps/api/src/services/mihrabLibrary.js";
 import { createApp } from "../apps/api/src/app.js";
 import { PrayerQuerySchema, prayerTimes } from "../apps/api/src/routes/prayer.js";
+import { PlaceQuerySchema, findPlaces } from "../apps/api/src/routes/places.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
 import { composeHref } from "../apps/web/src/mihrab/ExpertFinderModal.js";
@@ -409,6 +410,11 @@ describe("catalog and multi-hop retrieval", () => {
       ('inst:ch:fids', 'FIDS – Föderation Islamischer Dachorganisationen Schweiz', 'umbrella_federation', 'ZH', 'Regensdorf', '8105', 'Bahnstrasse 80', 47.4398, 8.4687, NULL, 'info@fids.ch', 'https://fids.ch', ['de'], 'FIDS', ['Referral'], 'curated_official'),
       ('inst:osm:node:1', 'Mosquée de Genève', 'mosque', 'GE', 'Genève', '1209', NULL, 46.2233, 6.1227, NULL, NULL, NULL, ['fr'], NULL, ['Local Prayer & Community Center'], 'osm_community')
     ) t(node_id, name, institution_type, canton, city, postal_code, street_address, latitude, longitude, phone, email, website, languages, umbrella_affiliation, services_offered, verified_tier)`);
+    await out("halal_places", `SELECT * FROM (VALUES
+      ('place:osm:node:1', 'Saray Grill', 'restaurant', 'fast_food', ['kebab','turkish'], 'only', 'ZH', 'Zürich', '8004', 'Langstrasse 10', 47.3779, 8.5270, NULL, NULL, 'https://saray.example', 'Mo-Su 11:00-23:00', 'https://www.openstreetmap.org/node/1', 'OpenStreetMap'),
+      ('place:osm:node:2', 'Boucherie Halal du Léman', 'butcher', 'butcher', []::VARCHAR[], 'name', 'GE', 'Genève', '1201', NULL, 46.2100, 6.1420, '+41 22 000 00 00', NULL, NULL, NULL, 'https://www.openstreetmap.org/node/2', 'OpenStreetMap'),
+      ('place:osm:way:3', 'Anatolia Markt', 'shop', 'supermarket', []::VARCHAR[], 'options', 'ZH', 'Winterthur', '8400', NULL, 47.4988, 8.7237, NULL, NULL, NULL, NULL, 'https://www.openstreetmap.org/way/3', 'OpenStreetMap')
+    ) t(node_id, name, category, kind, cuisine, halal_status, canton, city, postal_code, street_address, latitude, longitude, phone, email, website, opening_hours, osm_url, source)`);
     await out("categories", `SELECT 'category:the_creed' AS "node_id", 'The Creed' AS "name", '3' AS "hadeethenc_id"`);
     await out("graph_edges", `SELECT * FROM (VALUES
       ('ayah:1:1','surah:1','BELONGS_TO_SURAH','{}'), ('ayah:1:2','surah:1','BELONGS_TO_SURAH','{}'), ('ayah:105:1','surah:105','BELONGS_TO_SURAH','{}'),
@@ -561,6 +567,23 @@ describe("catalog and multi-hop retrieval", () => {
     expect(near[0].distance_km).toBeLessThan(4);
     expect(near[2].distance_km).toBeGreaterThan(200);
     expect(() => ExpertQuerySchema.parse({ lat: "47" })).toThrow();
+  });
+  it("finds halal places by place, category, halal status and distance", async () => {
+    const find = async (q: Record<string, string>) => (await findPlaces(corpus, PlaceQuerySchema.parse(q))).items.map((x) => x.node_id);
+    expect(await find({})).toEqual(["place:osm:node:2", "place:osm:way:3", "place:osm:node:1"]);
+    expect(await find({ category: "butcher" })).toEqual(["place:osm:node:2"]);
+    expect(await find({ status: "only" })).toEqual(["place:osm:node:1"]);
+    expect(await find({ q: "geneve" })).toEqual(["place:osm:node:2"]);
+    expect(await find({ q: "zh" })).toEqual(["place:osm:way:3", "place:osm:node:1"]);
+    expect(await find({ q: "kebab 8004" })).toEqual(["place:osm:node:1"]);
+    // From Zürich main station: the grill on Langstrasse, then Winterthur, then Geneva.
+    const near = await findPlaces(corpus, PlaceQuerySchema.parse({ lat: "47.3779", lon: "8.5403", category: "restaurant" }));
+    expect(near.items.map((x) => x.node_id)).toEqual(["place:osm:node:1"]);
+    expect(near.items[0].distance_km).toBeLessThan(2);
+    expect(near.total).toBe(1);
+    expect(await find({ lat: "47.3779", lon: "8.5403" })).toEqual(["place:osm:node:1", "place:osm:way:3", "place:osm:node:2"]);
+    expect(() => PlaceQuerySchema.parse({ lon: "8" })).toThrow();
+    expect(() => PlaceQuerySchema.parse({ category: "bar" })).toThrow();
   });
   it("draws a source's direct links, the explaining ones first", async () => {
     const r = (await new MihrabRetriever(corpus).node("tafsir:ibn_kathir_en:1:1", "en"))!;

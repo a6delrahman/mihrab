@@ -20,3 +20,6 @@ backups/
 # Mihrab: the Ring 1 corpus is rebuilt by pnpm mihrab:seed; the Python venv is local
 /data/
 /.venv/
+
+# Python bytecode from the ingest scripts
+__pycache__/

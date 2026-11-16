@@ -234,6 +234,23 @@ CURATED_SWISS_INSTITUTIONS: List[SwissIslamicInstitution] = [
         languages=["fr", "ar", "en"],
         services_offered=["Imam Consultation", "Guided Visits", "Educational Courses"],
     ),
+    # Added at the owner's request (16 Nov 2026); details from the centre's own website.
+    SwissIslamicInstitution(
+        node_id="inst:ch:izz_glattbrugg",
+        name="Islamisches Zentrum Zürich (Zurich Islamic Center, Opfikon-Glattbrugg)",
+        institution_type="mosque",
+        canton="ZH",
+        city="Glattbrugg",
+        postal_code="8152",
+        street_address="Müllackerstrasse 36",
+        latitude=47.4367,
+        longitude=8.5696,
+        phone="+41 44 241 13 31",
+        email="islamyzentrum@gmail.com",
+        website="https://www.islamy.ch",
+        languages=["de"],
+        services_offered=["Friday Prayer 13:00", "Lectures", "Funeral Support", "Ramadan Iftar"],
+    ),
     SwissIslamicInstitution(
         node_id="inst:ch:szig_fribourg",
         name="SZIG / CSIS – Schweizerisches Zentrum für Islam und Gesellschaft (Univ. Fribourg)",

@@ -8,7 +8,7 @@ export const PLATFORM = { name: "Noor", nameAr: "نور" };
 // `step` is the build step in docs/PLATFORM.md; `to` is set once an area works.
 export const AREAS = [
   { id: "knowledge", icon: "📖", step: 0, to: "/mihrab" },
-  { id: "find", icon: "🧭", step: 2, to: null },
+  { id: "find", icon: "🧭", step: 2, to: "/find" },
   { id: "learn", icon: "🎓", step: 5, to: null },
   { id: "connect", icon: "🤝", step: 6, to: null },
   { id: "gather", icon: "🗓️", step: 4, to: null },

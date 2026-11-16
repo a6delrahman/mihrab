@@ -58,6 +58,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-15 | Production is a separate build on a proper web stack                     | Foundry serves one person on one computer, with no sign-in, and must not be exposed to the internet.   |
 | 2026-11-15 | The PoC has a mock sign-in, a welcome page and Home                      | To show the journey of a new visitor from the first page onward.                                       |
 | 2026-11-15 | Register asks "What brings you here?", not for the person's religion     | Religion is sensitive personal data. Interests are enough to arrange Home.                             |
+| 2026-11-15 | Halal places come from OpenStreetMap only; none are invented or guessed  | A wrong halal claim does harm. A kebab shop is not listed as halal unless a mapper tagged it so.       |
+| 2026-11-15 | Each halal listing shows what its claim rests on                         | There is no single halal standard, so the person must be able to judge the claim.                      |
 
 ### Still open
 
@@ -71,8 +73,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | ---- | ------------------------------------------------- | ------------------- |
 | 0    | Knowledge (Mihrab), prayer times, Swiss directory | Done                |
 | 1    | Welcome, mock sign-in and register, Home          | Done (15 Nov 2026)  |
-| 2    | Find: halal places, and a page for mosques        | Next                |
-| 3    | Reviews                                           |                     |
+| 2    | Find: halal places, and a page for mosques        | Done (15 Nov 2026)  |
+| 3    | Reviews                                           | Next                |
 | 4    | Gather: events                                    |                     |
 | 5    | Learn, and Qur'an memorization                    |                     |
 | 6    | Connect: teachers                                 |                     |
@@ -93,6 +95,7 @@ Rules for every step:
 | Users                          | One person on one computer.                                                                                             | Many users, with roles and permissions.                                                          |
 | Prayer times                   | Real, from AlAdhan.com through the API.                                                                                 | The same, plus mosque timetables where a mosque publishes one.                                   |
 | Knowledge (Mihrab)             | Real.                                                                                                                   | The same, with a daily limit per visitor, since each question costs money.                       |
+| Halal places                   | Real: 57 places from OpenStreetMap (15 November 2026) and 5 added by hand as member reports. None is a certificate.              | The same as a seed, plus places added and claimed by owners and users, and certificates where a certifier confirms them. |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -125,6 +128,38 @@ Behaviour worth keeping in the rebuild:
 - Home lists the areas chosen at registration first.
 - Language and theme are shared by every area. The city chosen for prayer times on Home is the one Mihrab's prayer clock uses.
 - Foundry's own screens stay at `/`. They are the back office, not part of the platform.
+
+## Step 2: what was built
+
+The Find area, at `/find/mosques` and `/find/halal`. Code is in `apps/web/src/platform/Find.tsx`, `apps/api/src/routes/places.ts` and `scripts/ingest_halal_places.py`.
+
+- **Search** by postcode, city, canton, name or cuisine. Every word typed must match.
+- **Sorting.** Nearest first, measured from the city chosen for prayer times or from the person's own position, or alphabetical.
+- **Halal filters.** Restaurants, butchers or shops, and the halal status.
+- **Map.** Choosing a place shows it on an OpenStreetMap map, with links for directions and to the map entry. The map loads only after a place is chosen, and is given the place's position, never the person's.
+- **Mosques** come from the Swiss directory that Mihrab's "Ask a Local Expert" already uses (`GET /api/experts/switzerland?type=mosque`).
+
+Halal status, as shown on each listing:
+
+| Status        | Means                                                                 | From the OpenStreetMap tags                    |
+| ------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| Halal only    | Mappers report that everything served or sold is halal                | `diet:halal=only`, or a butcher tagged halal   |
+| Halal options | Mappers report that halal food is offered alongside other food        | `diet:halal=yes`, or a halal cuisine tag       |
+| Halal by name | Only the place's own name says halal                                  | No halal tag; "halal" in the name              |
+| Member report | A member of the platform reports the place as halal                   | Not from OpenStreetMap: `MEMBER_PLACES` in the script |
+
+The API is `GET /api/places/halal?q=&category=&status=&lat=&lon=`. It returns up to 100 places and the total number that match.
+
+To refresh the data, stop the app, run `python3 scripts/ingest_halal_places.py`, and start the app again. The script asks OpenStreetMap's Overpass service for the places and Nominatim for missing cantons and postcodes.
+
+What the 57 places tell us: OpenStreetMap alone is too thin for a real halal guide (Bern 16, Vaud 14, Zürich 10, and many cantons none). It is a starting seed. Production needs listings from owners, mosques and users, which is why the corrections queue and reviews matter.
+
+Three places the owner knows were missing, which shows the gap (16 November 2026):
+
+- **Islamisches Zentrum Zürich, Glattbrugg** was not in OpenStreetMap at all. It was added by hand to the curated list in `scripts/ingest_swiss_directory.py`, with details from its own website.
+- **Optimal Food, Rümlang** and **AKSA Food** (four branches) are in OpenStreetMap as shops, but nobody tagged them halal, and their websites do not say halal. They were added to `MEMBER_PLACES` in `scripts/ingest_halal_places.py` and show as "Member report".
+
+Not built in this step: a form for adding or correcting a place. That comes with reviews in step 3; until then, places are added in the two scripts.
 
 ## Notes for the production build
 

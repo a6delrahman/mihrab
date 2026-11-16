@@ -32,7 +32,13 @@ export const CORPUS_TABLES = [
 ] as const;
 // Tables registered when present (corpora built before they existed lack them).
 // swiss_institutions: the "Ask a Local Expert" directory (scripts/ingest_swiss_directory.py).
-export const OPTIONAL_TABLES = ["collection_books", "swiss_institutions"] as const;
+// halal_places: the platform's Find area (scripts/ingest_halal_places.py).
+export const OPTIONAL_TABLES = ["collection_books", "swiss_institutions", "halal_places"] as const;
+const OPTIONAL_BUILDERS: Record<(typeof OPTIONAL_TABLES)[number], string> = {
+  collection_books: "python3 scripts/ingest_ring1.py --books-only",
+  swiss_institutions: "python3 scripts/ingest_swiss_directory.py",
+  halal_places: "python3 scripts/ingest_halal_places.py",
+};
 export const STEMMERS: Record<Lang, string> = {
   en: "english",
   de: "german",
@@ -179,7 +185,7 @@ export async function buildCatalog(
     for (const t of OPTIONAL_TABLES) {
       const file = resolve(p.parquet, t + ".parquet");
       if (!existsSync(file)) {
-        log(`  (no ${t}.parquet yet: ${t === "swiss_institutions" ? "python3 scripts/ingest_swiss_directory.py" : "python3 scripts/ingest_ring1.py --books-only"})`);
+        log(`  (no ${t}.parquet yet: ${OPTIONAL_BUILDERS[t]})`);
         continue;
       }
       await c.run(`CREATE OR REPLACE TABLE ${t} AS SELECT * FROM read_parquet(${lit(file)})`);

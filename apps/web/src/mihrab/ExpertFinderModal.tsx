@@ -18,14 +18,14 @@ import { VoiceButton } from "./voice";
 
 export type ExpertContext = { question: string; sources: { id: string; title: string }[] };
 
-const telHref = (phone: string) => "tel:" + phone.replace(/[^\d+]/g, "");
-const webHref = (url: string) => (/^https?:\/\//i.test(url) ? url : "https://" + url);
+export const telHref = (phone: string) => "tel:" + phone.replace(/[^\d+]/g, "");
+export const webHref = (url: string) => (/^https?:\/\//i.test(url) ? url : "https://" + url);
 // How email drafts open: Gmail in the browser (in a chosen Google account),
 // or the computer's own mail app through a mailto link. Kept in the browser.
 export type MailPrefs = { via: "gmail" | "app"; account: string };
 const MAIL_KEY = "mihrab.mail";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function readMailPrefs(): MailPrefs {
+export function readMailPrefs(): MailPrefs {
   try {
     const v = JSON.parse(readStorage(MAIL_KEY) || "{}");
     return { via: v.via === "app" ? "app" : "gmail", account: typeof v.account === "string" ? v.account : "" };
@@ -50,7 +50,7 @@ export function composeHref(email: string, t: Strings, context: ExpertContext | 
   return `https://mail.google.com/mail/?${p}`;
 }
 
-function useDebounced<T>(value: T, ms: number) {
+export function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
   useEffect(() => {
     const id = setTimeout(() => setV(value), ms);

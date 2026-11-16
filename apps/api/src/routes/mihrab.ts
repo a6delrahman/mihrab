@@ -38,6 +38,7 @@ import { MihrabHistory } from "../services/mihrabHistory.js";
 import { MihrabNotes } from "../services/mihrabNotes.js";
 import { registerExpertRoutes } from "./experts.js";
 import { registerPrayerRoutes } from "./prayer.js";
+import { registerPlaceRoutes } from "./places.js";
 import type { Store } from "../store.js";
 
 export type MihrabDeps = {
@@ -73,6 +74,7 @@ export function registerMihrabRoutes(app: FastifyInstance, deps: MihrabDeps = mi
   app.addHook("onClose", async () => corpus.close());
   registerExpertRoutes(app, corpus);
   registerPrayerRoutes(app);
+  registerPlaceRoutes(app, corpus);
   const langOf = (q: any) => z.enum(LANGS).catch("en").parse(q?.lang);
 
   // ---------- Library ----------
