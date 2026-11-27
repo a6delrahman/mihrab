@@ -13,14 +13,21 @@
 //   GET    /api/platform/learn?viewer=NAME         lessons done and memorized verses
 //   POST   /api/platform/learn/lesson              mark a lesson done, or not
 //   POST   /api/platform/learn/ayah                memorize a verse, answer a review, or drop it
+//   GET    /api/platform/people?role=&subject=…    teachers, imams and students
+//   POST   /api/platform/people                    make a profile
+//   DELETE /api/platform/people/:id?viewer=        remove one's own profile
+//   GET    /api/platform/endorsements?person=ID    endorsements of one profile
+//   POST   /api/platform/endorsements              endorse a profile
+//   DELETE /api/platform/endorsements/:id?viewer=  remove one's own endorsement
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LANGS } from "../../../../packages/shared/src/mihrab.js";
-import { EVENT_CATEGORIES, EventInputSchema, MemberPlaceInputSchema, ReviewInputSchema, SubjectIdSchema, memberNodeId } from "../../../../packages/shared/src/platform.js";
+import { EndorsementInputSchema, PERSON_AUDIENCES, PERSON_LANGUAGES, PERSON_ROLES, PERSON_SUBJECTS, PersonIdSchema, PersonInputSchema, EVENT_CATEGORIES, EventInputSchema, MemberPlaceInputSchema, ReviewInputSchema, SubjectIdSchema, memberNodeId } from "../../../../packages/shared/src/platform.js";
 import { assert } from "../security.js";
 import type { PlatformCommunity } from "../services/platformCommunity.js";
 import type { PlatformEvents } from "../services/platformEvents.js";
 import type { PlatformLearning } from "../services/platformLearning.js";
+import type { PlatformPeople } from "../services/platformPeople.js";
 import { AYAH_ACTIONS } from "../../../../packages/shared/src/learning.js";
 
 const IdsSchema = z
@@ -47,7 +54,48 @@ const LessonSchema = z.object({ viewer: Viewer, lesson: z.string().regex(/^[a-z0
 // A verse of the Qur'an: surah 1 to 114, verse 1 to 286.
 const AyahSchema = z.object({ viewer: Viewer, id: z.string().regex(/^ayah:([1-9]\d?|10\d|11[0-4]):([1-9]\d?|1\d\d|2[0-7]\d|28[0-6])$/), action: z.enum(AYAH_ACTIONS) });
 
-export function registerPlatformRoutes(app: FastifyInstance, community?: PlatformCommunity, events?: PlatformEvents, learning?: PlatformLearning) {
+export const PeopleQuerySchema = z
+  .object({
+    lang: z.enum(LANGS).catch("en"),
+    viewer: z.string().trim().max(80).optional(),
+    q: z.string().trim().max(120).optional(),
+    role: z.enum(PERSON_ROLES).optional(),
+    subject: z.enum(PERSON_SUBJECTS).optional(),
+    audience: z.enum(PERSON_AUDIENCES).optional(),
+    language: z.enum(PERSON_LANGUAGES).optional(),
+    gender: z.enum(["woman", "man"]).optional(),
+    online: z.preprocess((v) => v === "true" || v === "1" || v === true, z.boolean()).default(false),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lon: z.coerce.number().min(-180).max(180).optional(),
+  })
+  .refine((v) => (v.lat === undefined) === (v.lon === undefined), "Give both lat and lon, or neither");
+
+export function registerPlatformRoutes(
+  app: FastifyInstance,
+  community?: PlatformCommunity,
+  events?: PlatformEvents,
+  learning?: PlatformLearning,
+  people?: PlatformPeople,
+) {
+  const needPeople = () => {
+    assert(people, "Profiles are not available on this server", 501);
+    return people;
+  };
+  app.get("/api/platform/people", async (req: any) => {
+    const items = await needPeople().list(PeopleQuerySchema.parse(req.query ?? {}));
+    return { items, total: items.length };
+  });
+  app.post("/api/platform/people", async (req) => needPeople().add(PersonInputSchema.parse(req.body)));
+  app.delete("/api/platform/people/:id", async (req: any) => {
+    await needPeople().remove(String(req.params.id), Viewer.parse(req.query?.viewer));
+    return { ok: true };
+  });
+  app.get("/api/platform/endorsements", async (req: any) => needPeople().endorsements(PersonIdSchema.parse(req.query?.person)));
+  app.post("/api/platform/endorsements", async (req) => needPeople().endorse(EndorsementInputSchema.parse(req.body)));
+  app.delete("/api/platform/endorsements/:id", async (req: any) => {
+    await needPeople().removeEndorsement(String(req.params.id), Viewer.parse(req.query?.viewer));
+    return { ok: true };
+  });
   const needLearning = () => {
     assert(learning, "Learning progress is not available on this server", 501);
     return learning;

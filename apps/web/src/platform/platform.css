@@ -1464,3 +1464,86 @@
     position: static;
   }
 }
+
+/* ---------- Connect: people and organisations ---------- */
+.pf-place.pf-person {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.pf-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--mihrab-primary-soft);
+  font-size: 1.4rem;
+}
+.pf-root .pf-person__headline {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--mihrab-text);
+}
+.pf-root .pf-small {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.pf-root .pf-warn {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--mihrab-accent-soft);
+  font-size: 0.84rem;
+}
+.pf-warn svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+.pf-contact {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--mihrab-border);
+}
+.pf-root .pf-contact p {
+  margin: 0;
+}
+.pf-eventdetail dl dt {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.pf-orgs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+.pf-orgs .pf-place {
+  cursor: default;
+}
+.pf-dialog__row.is-even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 640px) {
+  .pf-orgs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-dialog__row.is-even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pf-root .pf-eventdetail > p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.pf-reviewform .pf-claims {
+  padding: 0;
+  border: 0;
+}
+.pf-reviewform .pf-claims legend {
+  padding: 0;
+  margin-block-end: 6px;
+}

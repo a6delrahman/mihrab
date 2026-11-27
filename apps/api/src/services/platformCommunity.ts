@@ -101,9 +101,10 @@ export const asInstitution = (p: MemberPlace): SwissInstitution => ({
 });
 
 // Where an address is, from OpenStreetMap's Nominatim. Only the address is sent.
-export async function locateAddress(http: typeof fetch, input: { street_address: string; postal_code: string; city: string }) {
+// Without a street, it finds the postcode area (used for people's profiles).
+export async function locateAddress(http: typeof fetch, input: { street_address?: string; postal_code: string; city: string }) {
   const url = `${NOMINATIM}?${new URLSearchParams({
-    street: input.street_address,
+    ...(input.street_address ? { street: input.street_address } : {}),
     postalcode: input.postal_code,
     city: input.city,
     country: "Switzerland",
@@ -123,7 +124,7 @@ export async function locateAddress(http: typeof fetch, input: { street_address:
   const latitude = Number(hit?.lat),
     longitude = Number(hit?.lon);
   if (!hit || !Number.isFinite(latitude) || !Number.isFinite(longitude))
-    throw new AppError(422, "That address was not found on the map. Check the street, postcode and city.");
+    throw new AppError(422, input.street_address ? "That address was not found on the map. Check the street, postcode and city." : "That postcode and city were not found on the map. Check them.");
   const iso = String(hit.address?.["ISO3166-2-lvl4"] || "");
   return { latitude, longitude, canton: iso.startsWith("CH-") ? iso.slice(3) : "CH" };
 }

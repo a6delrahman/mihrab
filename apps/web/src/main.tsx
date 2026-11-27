@@ -68,6 +68,7 @@ const PLATFORM_PAGES = [
   ["/find/*", "find"],
   ["/gather/*", "gather"],
   ["/learn/*", "learn"],
+  ["/connect/*", "connect"],
 ] as const;
 // Mihrab is an area of the platform, so it sits behind the same mock sign-in.
 function SignedIn({ children }: { children: React.ReactNode }) {

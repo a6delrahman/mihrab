@@ -4,7 +4,8 @@
 import { z } from "zod";
 
 // ---------- Reviews ----------
-// What a review can be about. Teachers join in a later step.
+// What a review can be about. Teachers and scholars are not reviewed with
+// stars: they get endorsements (see People below).
 export const REVIEW_SUBJECTS = ["place", "mosque", "event"] as const;
 export type ReviewSubjectKind = (typeof REVIEW_SUBJECTS)[number];
 // The id of the thing reviewed: a halal place, an institution or an event.
@@ -131,3 +132,67 @@ export type PlatformEvent = {
   distance_km: number | null;
 };
 export const isMemberEvent = (id: string) => id.startsWith("event:user:");
+
+// ---------- People (the Connect area) ----------
+// A profile a member makes for themselves: a teacher, an imam or scholar, or a
+// student looking for a teacher or a study partner. Where they are is kept to
+// postcode and city.
+export const PERSON_ROLES = ["teacher", "imam", "student"] as const;
+export type PersonRole = (typeof PERSON_ROLES)[number];
+export const PERSON_SUBJECTS = ["quran", "tajweed", "arabic", "aqeedah", "fiqh", "hadith", "seerah", "children", "new-muslims"] as const;
+export type PersonSubject = (typeof PERSON_SUBJECTS)[number];
+// Who a teacher teaches.
+export const PERSON_AUDIENCES = ["women", "men", "children"] as const;
+export const PERSON_LANGUAGES = ["de", "fr", "it", "en", "ar", "tr", "sq", "bs"] as const;
+export const PERSON_FORMATS = ["in-person", "online"] as const;
+export const PersonInputSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  role: z.enum(PERSON_ROLES),
+  gender: z.enum(["woman", "man"]).nullable().default(null),
+  headline: z.string().trim().min(3).max(140),
+  bio: z.string().trim().max(1500).default(""),
+  subjects: z.array(z.enum(PERSON_SUBJECTS)).min(1).max(PERSON_SUBJECTS.length),
+  audiences: z.array(z.enum(PERSON_AUDIENCES)).max(3).default([]),
+  languages: z.array(z.enum(PERSON_LANGUAGES)).min(1).max(PERSON_LANGUAGES.length),
+  formats: z.array(z.enum(PERSON_FORMATS)).min(1).max(2),
+  postal_code: z.string().trim().regex(/^\d{4}$/, "A Swiss postcode has four digits"),
+  city: z.string().trim().min(2).max(80),
+  institution: z.string().trim().max(120).default(""),
+  email: z
+    .string()
+    .trim()
+    .max(200)
+    .email()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  phone: z.string().trim().max(40).default(""),
+  added_by: z.string().trim().min(1).max(80),
+});
+export type PersonInput = z.infer<typeof PersonInputSchema>;
+export type Person = Omit<PersonInput, "email"> & {
+  id: string; // person:sample:slug, or person:user:uuid
+  email: string | null;
+  canton: string;
+  latitude: number;
+  longitude: number;
+  // Invented for the proof of concept: always labelled, never contactable.
+  sample: boolean;
+  endorsements: number;
+  // Whether the viewer made this profile, and whether they endorsed it.
+  mine: boolean;
+  endorsed: boolean;
+  distance_km: number | null;
+};
+export const isMemberPerson = (id: string) => id.startsWith("person:user:");
+export const PersonIdSchema = z.string().regex(/^person:(sample|user):[\w-]{1,80}$/);
+
+// An endorsement says how the member knows the person, not how good they are.
+export const ENDORSEMENT_RELATIONS = ["studied", "colleague", "know"] as const;
+export const EndorsementInputSchema = z.object({
+  person: PersonIdSchema,
+  relation: z.enum(ENDORSEMENT_RELATIONS),
+  note: z.string().trim().max(500).default(""),
+  author: z.string().trim().min(1).max(80),
+});
+export type EndorsementInput = z.infer<typeof EndorsementInputSchema>;
+export type Endorsement = EndorsementInput & { id: string; createdAt: string };

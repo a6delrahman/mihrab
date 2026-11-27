@@ -68,6 +68,10 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-16 | A lesson is one sentence of ours plus the verses and hadith, word for word | The teaching comes from the sources, not from text we wrote. It keeps the platform out of giving rulings. |
 | 2026-11-16 | Recitation audio comes from the Islamic Network CDN, reciter Mishary Alafasy | A free, widely used source, from the same organisation as the prayer times. One reciter keeps it simple. |
 | 2026-11-16 | Memorization is self-checked; the app does not judge a recitation        | Judging recitation needs a qualified teacher. Automatic feedback is hard to get right and stays planned. |
+| 2026-11-27 | Teachers, imams and students get endorsements, not star ratings          | Rating scholars invites defamation and clashes with adab. An endorsement says how someone knows them.  |
+| 2026-11-27 | Sample profiles have a first name, an initial and a city; no contact     | An invented profile must not resemble or reach a real person.                                          |
+| 2026-11-27 | A profile shows postcode and city only, never a street address           | People's homes stay private. The postcode is enough for distance.                                      |
+| 2026-11-27 | Contact happens by the person's own email or phone; the platform sends nothing | No messaging system to moderate while the team is one person.                                     |
 
 ### Still open
 
@@ -85,8 +89,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 3    | Reviews, and adding a place                       | Done (16 Nov 2026)  |
 | 4    | Gather: events                                    | Done (16 Nov 2026)  |
 | 5    | Learn, and Qur'an memorization                    | Done (16 Nov 2026)  |
-| 6    | Connect: teachers                                 | Next                |
-| 7    | Nikah, with sample profiles only                  |                     |
+| 6    | Connect: teachers                                 | Done (27 Nov 2026)  |
+| 7    | Nikah, with sample profiles only                  | Next                |
 
 Rules for every step:
 
@@ -112,6 +116,9 @@ Rules for every step:
 | Learning paths                 | Real: 19 lessons in three paths, in three languages, each citing verses and hadith from the corpus. Written by the builder, not reviewed by a scholar. | Reviewed and signed off by qualified teachers. More paths, with levels, quizzes and material made for children. |
 | Qur'an memorization            | Real: every surah, with audio, marking verses as memorized, and a review schedule kept for each person.                 | A choice of reciters, offline audio, reminders on the phone, and a teacher who can follow a student's progress. |
 | Tutor, AI or human             | Not built. The Learn page says so.                                                                                      | Human tutors come with Connect and booking. AI feedback on recitation only if it proves reliable. |
+| Teacher and student profiles   | Eight invented samples, labelled and not contactable. Profiles a member makes are real and stored, with the contact they choose to give. Anyone on this computer can make one. | Verified identity. Teachers of children checked (a Swiss criminal record extract for work with children, references). Profiles reviewed before they go public. |
+| Endorsements                   | Stored under the mock sign-in's name. One per member and profile.                                                       | Tied to verified accounts; endorsements from institutions, which carry more weight.               |
+| Booking and paying a teacher   | Not built.                                                                                                              | Scheduling, payment, and reviews after a booked lesson.                                           |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -260,6 +267,32 @@ Storage: one record of kind `platformLearning` for each person, in the `platform
 | `POST /api/platform/learn/ayah`      | `memorize`, `knew`, `again` or `forget` for one verse   |
 
 Not built: quizzes, a child's own account under a parent, a choice of reciter, word-by-word highlighting, and any check of the recitation itself.
+
+## Step 6: what was built
+
+The Connect area, at `/connect` (people) and `/connect/organisations`. Code is in `apps/web/src/platform/Connect.tsx`, `apps/api/src/services/platformPeople.ts` and `apps/api/src/services/samplePeople.ts`.
+
+- **People.** Profiles of teachers, imams or scholars, and students. Each has a one-line headline, subjects, who they teach (women, men, children), languages, in person or online, and a postcode and city. Nearest first, from the city chosen for prayer times.
+- **Filters.** Role, subject, language, women or men teachers, who they teach, and online.
+- **Sample profiles.** Eight invented ones, in three languages, labelled "Sample". They cannot be contacted.
+- **Make my profile.** A member makes their own profile. The postcode is looked up on OpenStreetMap, without a street. Contact details are optional. Only the member who made a profile can remove it.
+- **Contact.** An email draft in Gmail or the mail app (the choice made in Mihrab's expert finder), or a phone call. Nothing is sent from the platform.
+- **Endorsements.** Instead of stars, a member says how they know the person: studied with them, teaches or works with them, or knows them from the community, with an optional note. One per member and profile; a member cannot endorse their own.
+- **Teachers of children** show a note: they are not checked in this preview, meet in a public place, and a parent should be present.
+- **Organisations.** The federations, chaplaincies, academic institutes and cultural centres from the Swiss directory, with their contact details. Mosques stay in Find.
+
+Storage: records of kind `platformPerson` and `platformEndorsement` in the `platform` scope.
+
+| API                                                | Does                                             |
+| -------------------------------------------------- | ------------------------------------------------ |
+| `GET /api/platform/people?role=&subject=&audience=&language=&gender=&online=&q=` | Profiles, with `lang`, `viewer`, `lat` and `lon` |
+| `POST /api/platform/people`                        | Make a profile                                   |
+| `DELETE /api/platform/people/:id?viewer=`          | Remove one's own profile and its endorsements    |
+| `GET /api/platform/endorsements?person=`           | Endorsements of a profile                        |
+| `POST /api/platform/endorsements`                  | Endorse a profile (replaces one's earlier one)   |
+| `DELETE /api/platform/endorsements/:id?viewer=`    | Remove one's own endorsement                     |
+
+Not built: editing a profile, a photo, messaging inside the platform, booking and paying for lessons, linking a teacher to an organisation in the directory, and any check of who a person is.
 
 ## Notes for the production build
 

@@ -53,6 +53,7 @@ import { PlaceQuerySchema, findPlaces } from "../apps/api/src/routes/places.js";
 import { PlatformCommunity } from "../apps/api/src/services/platformCommunity.js";
 import { PlatformEvents } from "../apps/api/src/services/platformEvents.js";
 import { PlatformLearning } from "../apps/api/src/services/platformLearning.js";
+import { PlatformPeople } from "../apps/api/src/services/platformPeople.js";
 import { LEARNING_PATHS, REVIEW_GAPS, ayahAudioUrl, isDue, schedule } from "../packages/shared/src/learning.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
@@ -765,6 +766,65 @@ describe("catalog and multi-hop retrieval", () => {
     expect((await ayah("ayah:2:286", "memorize")).statusCode).toBe(200);
     for (const bad of ["ayah:115:1", "ayah:119:1", "ayah:0:1", "ayah:2:287", "ayah:2:300", "hadith:nawawi40:1"]) expect((await ayah(bad, "memorize")).statusCode).toBe(400);
     expect((await ayah("ayah:1:1", "skip")).statusCode).toBe(400);
+    own.close();
+  });
+  it("lists teachers and students, keeps members' profiles and endorsements", async () => {
+    const own = new MihrabCorpus({ dir });
+    const asked: string[] = [];
+    const map = (async (url: any) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify([{ lat: "47.4367", lon: "8.5696", address: { "ISO3166-2-lvl4": "CH-ZH" } }]), { status: 200 });
+    }) as typeof fetch;
+    const store = new MemoryStore();
+    const app = await createApp(store, { mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch), people: new PlatformPeople(store, map) } });
+    const post = (url: string, payload: unknown) => app.inject({ method: "POST", url, payload: payload as any });
+    const del = (url: string) => app.inject({ method: "DELETE", url });
+    const get = async (url: string) => (await app.inject({ url })).json();
+
+    // Samples: labelled, with no contact, filtered by role, subject and more.
+    const all = await get("/api/platform/people");
+    expect(all.total).toBe(8);
+    expect(all.items.every((p: any) => p.sample && p.email === null && p.phone === "" && p.institution === "")).toBe(true);
+    expect((await get("/api/platform/people?role=student")).total).toBe(2);
+    expect((await get("/api/platform/people?subject=tajweed")).items.map((p: any) => p.id).sort()).toEqual(["person:sample:emir-hifz", "person:sample:maryam-quran"]);
+    expect((await get("/api/platform/people?audience=children&gender=woman")).total).toBe(2);
+    expect((await get("/api/platform/people?language=sq")).items[0].id).toBe("person:sample:arben-student");
+    expect((await get("/api/platform/people?online=true&role=teacher")).total).toBe(3);
+    expect((await get("/api/platform/people?q=lausanne")).items[0].role).toBe("imam");
+    expect((await get("/api/platform/people?lang=de&q=winterthur")).items[0].headline).toBe("Wochenendkurse für Kinder von 6 bis 12 Jahren");
+    expect((await get("/api/platform/people?lat=47.4988&lon=8.7237")).items[0]).toMatchObject({ id: "person:sample:elif-kids", distance_km: 0 });
+    expect((await app.inject({ url: "/api/platform/people?role=sheikh" })).statusCode).toBe(400);
+
+    // A member's profile: located by postcode only, listed before samples.
+    const input = { name: "Amina", role: "teacher", gender: "woman", headline: "Tajweed for beginners", subjects: ["tajweed"], audiences: ["women"], languages: ["de"], formats: ["in-person"], postal_code: "8152", city: "Glattbrugg", email: "", added_by: "Amina" };
+    expect((await post("/api/platform/people", { ...input, subjects: [] })).statusCode).toBe(400);
+    expect((await post("/api/platform/people", { ...input, email: "not an email" })).statusCode).toBe(400);
+    const made = (await post("/api/platform/people", input)).json();
+    expect(made).toMatchObject({ name: "Amina", canton: "ZH", email: null, sample: false, bio: "", institution: "" });
+    expect(asked.at(-1)).toContain("postalcode=8152");
+    expect(asked.at(-1)).not.toContain("street=");
+    const listed = await get("/api/platform/people?viewer=Amina");
+    expect(listed.total).toBe(9);
+    expect(listed.items[0]).toMatchObject({ id: made.id, mine: true });
+
+    // Endorsements: not one's own; one per member, replaced by a second.
+    const endorse = (person: string, author: string, relation = "studied") => post("/api/platform/endorsements", { person, relation, note: "Patient and clear.", author });
+    expect((await endorse(made.id, "Amina")).statusCode).toBe(409);
+    await endorse(made.id, "Bilal");
+    const second = (await endorse(made.id, "Bilal", "colleague")).json();
+    expect(await get(`/api/platform/endorsements?person=${made.id}`)).toMatchObject([{ id: second.id, relation: "colleague", author: "Bilal" }]);
+    expect((await get("/api/platform/people?viewer=Bilal")).items.find((p: any) => p.id === made.id)).toMatchObject({ endorsements: 1, endorsed: true, mine: false });
+    expect((await endorse("person:sample:nobody", "Bilal")).statusCode).toBe(404);
+    expect((await del(`/api/platform/endorsements/${second.id}?viewer=Amina`)).statusCode).toBe(403);
+    expect((await del(`/api/platform/endorsements/${second.id}?viewer=Bilal`)).json()).toEqual({ ok: true });
+
+    // Only the maker removes a profile, and its endorsements go with it.
+    await endorse(made.id, "Bilal");
+    const uuid = made.id.replace("person:user:", "");
+    expect((await del(`/api/platform/people/${uuid}?viewer=Bilal`)).statusCode).toBe(403);
+    expect((await del(`/api/platform/people/${uuid}?viewer=Amina`)).json()).toEqual({ ok: true });
+    expect((await get("/api/platform/people")).total).toBe(8);
+    expect(await get(`/api/platform/endorsements?person=${made.id}`)).toEqual([]);
     own.close();
   });
   it("draws a source's direct links, the explaining ones first", async () => {

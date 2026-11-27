@@ -1,5 +1,5 @@
 // Calls for what members add: reviews, and places missing from the map.
-import type { EventCategory, EventInput, MemberPlace, MemberPlaceInput, PlatformEvent, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
+import type { Endorsement, EndorsementInput, Person, PersonInput, EventCategory, EventInput, MemberPlace, MemberPlaceInput, PlatformEvent, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
 import type { AyahAction, LearnProgress } from "../../../../packages/shared/src/learning";
 import { json, send } from "../mihrab/api";
 
@@ -37,3 +37,19 @@ export const setInterest = (id: string, name: string, on: boolean) =>
 export const fetchProgress = (viewer: string) => fetch(`/api/platform/learn?viewer=${encodeURIComponent(viewer)}`).then((r) => json<LearnProgress>(r));
 export const setLessonDone = (viewer: string, lesson: string, done: boolean) => send("/api/platform/learn/lesson", "POST", { viewer, lesson, done }).then((r) => json<LearnProgress>(r));
 export const ayahAction = (viewer: string, id: string, action: AyahAction) => send("/api/platform/learn/ayah", "POST", { viewer, id, action }).then((r) => json<LearnProgress>(r));
+
+// ---------- Connect ----------
+export type PeopleFilter = { q?: string; role?: string | null; subject?: string | null; audience?: string | null; language?: string | null; gender?: string | null; online?: boolean; lat?: number; lon?: number };
+export function fetchPeople(lang: string, viewer: string, f: PeopleFilter) {
+  const p = new URLSearchParams({ lang, viewer });
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== "" && v !== false) p.set(k, String(v));
+  return fetch(`/api/platform/people?${p}`).then((r) => json<{ items: Person[]; total: number }>(r));
+}
+export type PersonForm = Omit<PersonInput, "bio" | "audiences" | "institution" | "phone" | "gender"> & { bio?: string; audiences?: string[]; institution?: string; phone?: string; gender?: "woman" | "man" | null };
+export const addPerson = (person: PersonForm) => send("/api/platform/people", "POST", person).then((r) => json<Person>(r));
+export const removePerson = (id: string, viewer: string) =>
+  send(`/api/platform/people/${encodeURIComponent(id)}?viewer=${encodeURIComponent(viewer)}`, "DELETE").then((r) => json<{ ok: true }>(r));
+export const fetchEndorsements = (person: string) => fetch(`/api/platform/endorsements?person=${encodeURIComponent(person)}`).then((r) => json<Endorsement[]>(r));
+export const addEndorsement = (e: EndorsementInput) => send("/api/platform/endorsements", "POST", e).then((r) => json<Endorsement>(r));
+export const removeEndorsement = (id: string, viewer: string) =>
+  send(`/api/platform/endorsements/${encodeURIComponent(id)}?viewer=${encodeURIComponent(viewer)}`, "DELETE").then((r) => json<{ ok: true }>(r));
