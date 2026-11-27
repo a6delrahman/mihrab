@@ -10,6 +10,9 @@
 //   POST   /api/platform/events                    add an event
 //   DELETE /api/platform/events/:id                remove a member's event
 //   POST   /api/platform/events/interest           "I'm interested" or "I attended", on or off
+//   GET    /api/platform/learn?viewer=NAME         lessons done and memorized verses
+//   POST   /api/platform/learn/lesson              mark a lesson done, or not
+//   POST   /api/platform/learn/ayah                memorize a verse, answer a review, or drop it
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LANGS } from "../../../../packages/shared/src/mihrab.js";
@@ -17,6 +20,8 @@ import { EVENT_CATEGORIES, EventInputSchema, MemberPlaceInputSchema, ReviewInput
 import { assert } from "../security.js";
 import type { PlatformCommunity } from "../services/platformCommunity.js";
 import type { PlatformEvents } from "../services/platformEvents.js";
+import type { PlatformLearning } from "../services/platformLearning.js";
+import { AYAH_ACTIONS } from "../../../../packages/shared/src/learning.js";
 
 const IdsSchema = z
   .string()
@@ -37,7 +42,25 @@ export const EventQuerySchema = z
   .refine((v) => (v.lat === undefined) === (v.lon === undefined), "Give both lat and lon, or neither");
 const InterestSchema = z.object({ id: SubjectIdSchema, name: z.string().trim().min(1).max(80), on: z.boolean() });
 
-export function registerPlatformRoutes(app: FastifyInstance, community?: PlatformCommunity, events?: PlatformEvents) {
+const Viewer = z.string().trim().min(1).max(80);
+const LessonSchema = z.object({ viewer: Viewer, lesson: z.string().regex(/^[a-z0-9-]{1,80}$/), done: z.boolean() });
+// A verse of the Qur'an: surah 1 to 114, verse 1 to 286.
+const AyahSchema = z.object({ viewer: Viewer, id: z.string().regex(/^ayah:([1-9]\d?|10\d|11[0-4]):([1-9]\d?|1\d\d|2[0-7]\d|28[0-6])$/), action: z.enum(AYAH_ACTIONS) });
+
+export function registerPlatformRoutes(app: FastifyInstance, community?: PlatformCommunity, events?: PlatformEvents, learning?: PlatformLearning) {
+  const needLearning = () => {
+    assert(learning, "Learning progress is not available on this server", 501);
+    return learning;
+  };
+  app.get("/api/platform/learn", async (req: any) => needLearning().get(Viewer.parse(req.query?.viewer)));
+  app.post("/api/platform/learn/lesson", async (req) => {
+    const { viewer, lesson, done } = LessonSchema.parse(req.body);
+    return needLearning().setLesson(viewer, lesson, done);
+  });
+  app.post("/api/platform/learn/ayah", async (req) => {
+    const { viewer, id, action } = AyahSchema.parse(req.body);
+    return needLearning().ayah(viewer, id, action);
+  });
   const needEvents = () => {
     assert(events, "Events are not available on this server", 501);
     return events;

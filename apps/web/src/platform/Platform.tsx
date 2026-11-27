@@ -13,6 +13,7 @@ import { AREAS, PLATFORM, readSession, register, signIn, signInAsGuest, signOut,
 import { PSTRINGS, type PStrings } from "./i18n";
 import { Find } from "./Find";
 import { ComingUp, Gather } from "./Gather";
+import { DueToday, Learn } from "./Learn";
 import "../styles/mihrab-theme.css";
 import "../mihrab/mihrab.css";
 import "./platform.css";
@@ -376,7 +377,9 @@ function Home() {
               <Link to="/find/mosques">🕌 {t.find.findMosque}</Link>
               <Link to="/find/halal">🍽️ {t.find.halal}</Link>
               <Link to="/gather">🗓️ {t.gather.events}</Link>
+              <Link to="/learn/quran">🎧 {t.learn.quran}</Link>
             </nav>
+            <DueToday t={t} viewer={session!.name} />
             <ComingUp t={t} lang={lang} viewer={session!.name} />
             {mine.length > 0 && (
               <section className="pf-section">
@@ -435,11 +438,11 @@ function AreaPage() {
   );
 }
 
-export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" | "find" | "gather" }) {
+export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" | "find" | "gather" | "learn" }) {
   if (page === "welcome") return <Welcome />;
   if (page === "login" || page === "register") {
     if (readSession()) return <Navigate to="/home" replace />;
     return <Frame page={page}>{({ t }) => <AuthForm mode={page} t={t} />}</Frame>;
   }
-  return <RequireSession>{page === "home" ? <Home /> : page === "find" ? <Find /> : page === "gather" ? <Gather /> : <AreaPage />}</RequireSession>;
+  return <RequireSession>{page === "home" ? <Home /> : page === "find" ? <Find /> : page === "gather" ? <Gather /> : page === "learn" ? <Learn /> : <AreaPage />}</RequireSession>;
 }

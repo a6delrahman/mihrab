@@ -65,6 +65,9 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-16 | Reviews are stars from 1 to 5 with optional text, for places and mosques | Scholars and teachers will get endorsements, not stars, when their areas are built.                    |
 | 2026-11-16 | Sample events name a city but no real organisation, venue or address     | An invented event must not look as if a real mosque or business is holding it.                         |
 | 2026-11-16 | Only someone who marked "I attended" can review an event, after it starts | A review of an event should come from a person who was there. The server enforces it.                  |
+| 2026-11-16 | A lesson is one sentence of ours plus the verses and hadith, word for word | The teaching comes from the sources, not from text we wrote. It keeps the platform out of giving rulings. |
+| 2026-11-16 | Recitation audio comes from the Islamic Network CDN, reciter Mishary Alafasy | A free, widely used source, from the same organisation as the prayer times. One reciter keeps it simple. |
+| 2026-11-16 | Memorization is self-checked; the app does not judge a recitation        | Judging recitation needs a qualified teacher. Automatic feedback is hard to get right and stays planned. |
 
 ### Still open
 
@@ -81,8 +84,8 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2    | Find: halal places, and a page for mosques        | Done (15 Nov 2026)  |
 | 3    | Reviews, and adding a place                       | Done (16 Nov 2026)  |
 | 4    | Gather: events                                    | Done (16 Nov 2026)  |
-| 5    | Learn, and Qur'an memorization                    | Next                |
-| 6    | Connect: teachers                                 |                     |
+| 5    | Learn, and Qur'an memorization                    | Done (16 Nov 2026)  |
+| 6    | Connect: teachers                                 | Next                |
 | 7    | Nikah, with sample profiles only                  |                     |
 
 Rules for every step:
@@ -106,6 +109,9 @@ Rules for every step:
 | Events                         | Ten invented events, labelled "Sample", dated from today so some are always ahead and two behind. Events a member adds are real and stored. | Events posted by organisations with an account, checked before they go public. |
 | "I'm interested" and "I attended" | Stored under the mock sign-in's name. Anyone can say they attended.                                               | Real sign-ups, with places limited where needed, and attendance confirmed by the organiser.      |
 | Paid events                    | The price is shown as text. Nothing is sold.                                                                            | Tickets and payment, with the organiser paid out and refunds handled.                            |
+| Learning paths                 | Real: 19 lessons in three paths, in three languages, each citing verses and hadith from the corpus. Written by the builder, not reviewed by a scholar. | Reviewed and signed off by qualified teachers. More paths, with levels, quizzes and material made for children. |
+| Qur'an memorization            | Real: every surah, with audio, marking verses as memorized, and a review schedule kept for each person.                 | A choice of reciters, offline audio, reminders on the phone, and a teacher who can follow a student's progress. |
+| Tutor, AI or human             | Not built. The Learn page says so.                                                                                      | Human tutors come with Connect and booking. AI feedback on recitation only if it proves reliable. |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -217,6 +223,43 @@ Storage: member events are records of kind `platformEvent`, and who is intereste
 | `POST /api/platform/events/interest`            | Turn "I'm interested" or "I attended" on or off              |
 
 Not built: editing an event, repeating events, a limit on places, events tied to a mosque in the directory, a calendar export, and trips as bookable packages (which need a licensed travel partner).
+
+## Step 5: what was built
+
+The Learn area, at `/learn`. Code is in `apps/web/src/platform/Learn.tsx`, `packages/shared/src/learning.ts` and `apps/api/src/services/platformLearning.ts`.
+
+**Learning paths** (`/learn/path/:id`)
+
+| Path                          | For                                             | Lessons |
+| ----------------------------- | ----------------------------------------------- | ------- |
+| Islam for the curious         | Anyone who wants to know what Muslims believe   | 6       |
+| First steps for new Muslims   | People who have just embraced Islam             | 7       |
+| For children                  | A parent or teacher reading with a child        | 6       |
+
+A lesson has a title, one sentence on what it is about, and a list of verses and hadith by their ids in the corpus. Opening a lesson shows those sources word for word, each with a link into Mihrab's Library. A lesson can be marked as done. The lessons are defined in `LEARNING_PATHS`; all 62 sources they cite were checked against the corpus on 16 November 2026.
+
+**Qur'an memorization** (`/learn/quran`)
+
+- **Surahs.** All 114, with a search by name or number and a short list of good ones to start with. Each shows how many of its verses are memorized.
+- **A surah** (`/learn/quran/:number`). Each verse in Arabic with its English or German translation, a button to listen, and **I know this by heart**. The whole surah can be played, with each verse repeated one, three or five times. The text can be hidden for self-testing.
+- **Review** (`/learn/quran/review`). Verses due today come up one at a time, hidden. The person recites from memory, shows the verse, and answers **I knew it** or **I need more practice**. Home shows a reminder when verses are due.
+- **The schedule.** A verse comes back after 1, 3, 7, 14, 30, 60 and then 120 days while it is still known. One that slipped comes back the next day.
+
+Things to know:
+
+- **Audio** plays in the browser straight from `cdn.islamic.network`, one file for each verse. The request shows that service which verse was played, and nothing else.
+- **Verse 1 includes the Basmala.** The corpus holds the Basmala joined to the first verse of each surah, and the audio matches it.
+- **Arabic.** The corpus has English and German translations only, so the Arabic interface shows the Arabic text alone.
+
+Storage: one record of kind `platformLearning` for each person, in the `platform` scope, holding the lessons done and each memorized verse with its stage and due date.
+
+| API                                  | Does                                                    |
+| ------------------------------------ | ------------------------------------------------------- |
+| `GET /api/platform/learn?viewer=`    | Lessons done, memorized verses, and today's date        |
+| `POST /api/platform/learn/lesson`    | Mark a lesson done, or not                              |
+| `POST /api/platform/learn/ayah`      | `memorize`, `knew`, `again` or `forget` for one verse   |
+
+Not built: quizzes, a child's own account under a parent, a choice of reciter, word-by-word highlighting, and any check of the recitation itself.
 
 ## Notes for the production build
 

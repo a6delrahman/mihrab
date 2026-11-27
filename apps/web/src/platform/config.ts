@@ -9,7 +9,7 @@ export const PLATFORM = { name: "Noor", nameAr: "نور" };
 export const AREAS = [
   { id: "knowledge", icon: "📖", step: 0, to: "/mihrab" },
   { id: "find", icon: "🧭", step: 2, to: "/find" },
-  { id: "learn", icon: "🎓", step: 5, to: null },
+  { id: "learn", icon: "🎓", step: 5, to: "/learn" },
   { id: "connect", icon: "🤝", step: 6, to: null },
   { id: "gather", icon: "🗓️", step: 4, to: "/gather" },
   { id: "nikah", icon: "💍", step: 7, to: null },

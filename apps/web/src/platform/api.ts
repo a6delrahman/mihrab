@@ -1,5 +1,6 @@
 // Calls for what members add: reviews, and places missing from the map.
 import type { EventCategory, EventInput, MemberPlace, MemberPlaceInput, PlatformEvent, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
+import type { AyahAction, LearnProgress } from "../../../../packages/shared/src/learning";
 import { json, send } from "../mihrab/api";
 
 export const fetchReviews = (subjectId: string) => fetch(`/api/platform/reviews?subject=${encodeURIComponent(subjectId)}`).then((r) => json<ReviewList>(r));
@@ -31,3 +32,8 @@ export const addEvent = (event: EventForm) => send("/api/platform/events", "POST
 export const removeEvent = (id: string) => send(`/api/platform/events/${encodeURIComponent(id)}`, "DELETE").then((r) => json<{ ok: true }>(r));
 export const setInterest = (id: string, name: string, on: boolean) =>
   send("/api/platform/events/interest", "POST", { id, name, on }).then((r) => json<{ interested: number; mine: boolean }>(r));
+
+// ---------- Learn ----------
+export const fetchProgress = (viewer: string) => fetch(`/api/platform/learn?viewer=${encodeURIComponent(viewer)}`).then((r) => json<LearnProgress>(r));
+export const setLessonDone = (viewer: string, lesson: string, done: boolean) => send("/api/platform/learn/lesson", "POST", { viewer, lesson, done }).then((r) => json<LearnProgress>(r));
+export const ayahAction = (viewer: string, id: string, action: AyahAction) => send("/api/platform/learn/ayah", "POST", { viewer, id, action }).then((r) => json<LearnProgress>(r));

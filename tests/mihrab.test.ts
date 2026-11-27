@@ -52,6 +52,8 @@ import { PrayerQuerySchema, prayerTimes } from "../apps/api/src/routes/prayer.js
 import { PlaceQuerySchema, findPlaces } from "../apps/api/src/routes/places.js";
 import { PlatformCommunity } from "../apps/api/src/services/platformCommunity.js";
 import { PlatformEvents } from "../apps/api/src/services/platformEvents.js";
+import { PlatformLearning } from "../apps/api/src/services/platformLearning.js";
+import { LEARNING_PATHS, REVIEW_GAPS, ayahAudioUrl, isDue, schedule } from "../packages/shared/src/learning.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
 import { composeHref } from "../apps/web/src/mihrab/ExpertFinderModal.js";
@@ -702,6 +704,67 @@ describe("catalog and multi-hop retrieval", () => {
     expect((await app.inject({ method: "DELETE", url: `/api/platform/events/${uuid}` })).json()).toEqual({ ok: true });
     expect((await get("/api/platform/events")).total).toBe(8);
     expect((await app.inject({ method: "DELETE", url: `/api/platform/events/${uuid}` })).statusCode).toBe(404);
+    own.close();
+  });
+  it("schedules memorized verses for review at growing gaps", () => {
+    const start = schedule(undefined, "memorize", "2026-11-16")!;
+    expect(start).toEqual({ stage: 0, due: "2026-11-17", since: "2026-11-16" });
+    expect(isDue(start, "2026-11-16")).toBe(false);
+    expect(isDue(start, "2026-11-17")).toBe(true);
+    // Memorizing again does not reset a verse already under way.
+    expect(schedule({ stage: 3, due: "2026-12-01", since: "2026-11-01" }, "memorize", "2026-11-16")).toEqual({ stage: 3, due: "2026-12-01", since: "2026-11-01" });
+    // Known: the gap grows 3, 7, 14… days, and stops growing at the last one.
+    const second = schedule(start, "knew", "2026-11-17")!;
+    expect(second).toEqual({ stage: 1, due: "2026-11-20", since: "2026-11-16" });
+    expect(schedule(second, "knew", "2026-11-20")).toMatchObject({ stage: 2, due: "2026-11-27" });
+    const last = REVIEW_GAPS.length - 1;
+    expect(schedule({ stage: last, due: "2026-11-16", since: "2026-01-01" }, "knew", "2026-11-16")).toMatchObject({ stage: last, due: "2027-03-16" });
+    // Slipped: back to tomorrow, keeping when it was first memorized.
+    expect(schedule(second, "again", "2026-11-20")).toEqual({ stage: 0, due: "2026-11-21", since: "2026-11-16" });
+    expect(schedule(second, "forget", "2026-11-20")).toBeNull();
+    // Al-Fatiha has 7 verses, so Al-Baqara 255 is verse 262 of the whole Qur'an.
+    expect(ayahAudioUrl(7, 255)).toBe("https://cdn.islamic.network/quran/audio/128/ar.alafasy/262.mp3");
+    // Every lesson has a title and an introduction in each language, and sources to read.
+    const lessons = LEARNING_PATHS.flatMap((p) => p.lessons);
+    expect(new Set(lessons.map((l) => l.id)).size).toBe(lessons.length);
+    for (const l of lessons) {
+      expect(l.sources.length).toBeGreaterThan(0);
+      expect(l.sources.every((id) => /^(ayah:\d+:\d+|hadith:nawawi40:\d+)$/.test(id))).toBe(true);
+      for (const lang of ["en", "de", "ar"] as const) expect(l.title[lang] && l.intro[lang]).toBeTruthy();
+    }
+  });
+  it("keeps each person's lessons and memorized verses", async () => {
+    const own = new MihrabCorpus({ dir });
+    let now = Date.parse("2026-11-16T11:00:00Z");
+    const store = new MemoryStore();
+    const app = await createApp(store, { mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch), learning: new PlatformLearning(store, () => now) } });
+    const post = async (url: string, payload: unknown) => app.inject({ method: "POST", url, payload: payload as any });
+    const get = async (viewer: string) => (await app.inject({ url: `/api/platform/learn?viewer=${encodeURIComponent(viewer)}` })).json();
+
+    expect(await get("Amina")).toEqual({ lessons: [], ayahs: {}, today: "2026-11-16" });
+    expect((await post("/api/platform/learn/lesson", { viewer: "Amina", lesson: "curious-god", done: true })).json().lessons).toEqual(["curious-god"]);
+    await post("/api/platform/learn/lesson", { viewer: "Amina", lesson: "curious-god", done: true });
+    await post("/api/platform/learn/lesson", { viewer: "Amina", lesson: "kids-fatiha", done: true });
+    expect((await post("/api/platform/learn/lesson", { viewer: "Amina", lesson: "curious-god", done: false })).json().lessons).toEqual(["kids-fatiha"]);
+    expect((await post("/api/platform/learn/lesson", { viewer: "Amina", lesson: "no-such-lesson", done: true })).statusCode).toBe(404);
+
+    const ayah = (id: string, action: string, viewer = "Amina") => post("/api/platform/learn/ayah", { viewer, id, action });
+    expect((await ayah("ayah:112:1", "memorize")).json().ayahs).toEqual({ "ayah:112:1": { stage: 0, due: "2026-11-17", since: "2026-11-16" } });
+    await ayah("ayah:112:2", "memorize");
+    // The next day both are due; one is known, one slipped.
+    now += 86_400_000;
+    await ayah("ayah:112:1", "knew");
+    const after = (await ayah("ayah:112:2", "again")).json();
+    expect(after).toMatchObject({ today: "2026-11-17", ayahs: { "ayah:112:1": { stage: 1, due: "2026-11-20" }, "ayah:112:2": { stage: 0, due: "2026-11-18" } } });
+    expect(Object.keys((await ayah("ayah:112:2", "forget")).json().ayahs)).toEqual(["ayah:112:1"]);
+    // Each person has their own progress, whatever their name looks like.
+    await ayah("ayah:1:1", "memorize", "Zoë / زهراء");
+    expect(Object.keys((await get("Zoë / زهراء")).ayahs)).toEqual(["ayah:1:1"]);
+    expect(Object.keys((await get("Amina")).ayahs)).toEqual(["ayah:112:1"]);
+    expect((await ayah("ayah:114:6", "memorize")).statusCode).toBe(200);
+    expect((await ayah("ayah:2:286", "memorize")).statusCode).toBe(200);
+    for (const bad of ["ayah:115:1", "ayah:119:1", "ayah:0:1", "ayah:2:287", "ayah:2:300", "hadith:nawawi40:1"]) expect((await ayah(bad, "memorize")).statusCode).toBe(400);
+    expect((await ayah("ayah:1:1", "skip")).statusCode).toBe(400);
     own.close();
   });
   it("draws a source's direct links, the explaining ones first", async () => {
