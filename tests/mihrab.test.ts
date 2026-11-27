@@ -54,6 +54,7 @@ import { PlatformCommunity } from "../apps/api/src/services/platformCommunity.js
 import { PlatformEvents } from "../apps/api/src/services/platformEvents.js";
 import { PlatformLearning } from "../apps/api/src/services/platformLearning.js";
 import { PlatformPeople } from "../apps/api/src/services/platformPeople.js";
+import { PlatformNikah } from "../apps/api/src/services/platformNikah.js";
 import { LEARNING_PATHS, REVIEW_GAPS, ayahAudioUrl, isDue, schedule } from "../packages/shared/src/learning.js";
 import { MemoryStore } from "../apps/api/src/store.js";
 import { mergeRanges } from "../apps/web/src/mihrab/library/store.js";
@@ -825,6 +826,56 @@ describe("catalog and multi-hop retrieval", () => {
     expect((await del(`/api/platform/people/${uuid}?viewer=Amina`)).json()).toEqual({ ok: true });
     expect((await get("/api/platform/people")).total).toBe(8);
     expect(await get(`/api/platform/endorsements?person=${made.id}`)).toEqual([]);
+    own.close();
+  });
+  it("keeps a private Nikah profile, suggests samples and records introduction requests", async () => {
+    const own = new MihrabCorpus({ dir });
+    const store = new MemoryStore();
+    const app = await createApp(store, { mihrab: { corpus: own, retriever: new MihrabRetriever(own), router: new LLMProviderRouter({}, "http://ollama", fetch), nikah: new PlatformNikah(store, () => Date.parse("2026-11-27T11:00:00Z")) } });
+    const put = (payload: unknown) => app.inject({ method: "PUT", url: "/api/platform/nikah/profile", payload: payload as any });
+    const get = async (url: string) => (await app.inject({ url })).json();
+    const ask = (payload: unknown) => app.inject({ method: "POST", url: "/api/platform/nikah/introductions", payload: payload as any });
+
+    expect(await get("/api/platform/nikah/profile?viewer=Bilal")).toEqual({ profile: null });
+    expect((await app.inject({ url: "/api/platform/nikah/suggestions?viewer=Bilal" })).statusCode).toBe(409);
+    const man = { viewer: "Bilal", gender: "man", birth_year: 1996, canton: "ZH", marital: "never_married", has_children: false, languages: ["de", "ar"], about: "An engineer who prays and likes hiking.", looking_for: "A practising woman who values family.", age_min: 24, age_max: 32, cantons: [] };
+    // Adults only; ages in order; a woman names her wali.
+    expect((await put({ ...man, birth_year: 2010 })).statusCode).toBe(403);
+    expect((await put({ ...man, age_min: 35 })).statusCode).toBe(400);
+    expect((await put({ ...man, viewer: "Amina", gender: "woman" })).statusCode).toBe(400);
+    expect((await put({ ...man, viewer: "Amina", gender: "woman", wali_relation: "father" })).statusCode).toBe(200);
+    expect((await put(man)).json().profile).toMatchObject({ age: 30, gender: "man", wali_relation: null, wali_name: "" });
+
+    // Only women, aged 24 to 32, shared languages first; filters narrow it.
+    const all = await get("/api/platform/nikah/suggestions?viewer=Bilal");
+    expect(all.items.every((s: any) => s.gender === "woman" && s.age >= 24 && s.age <= 32 && s.sample)).toBe(true);
+    expect(all.items.map((s: any) => s.id)).toEqual(["nikah:sample:w1", "nikah:sample:w3", "nikah:sample:w5", "nikah:sample:w2"]);
+    expect(all.items[0]).toMatchObject({ label: "Sister in ZH", age: 28, shared_languages: ["de", "ar"], requested: false });
+    expect((await get("/api/platform/nikah/suggestions?viewer=Bilal&lang=de")).items[0].label).toBe("Schwester in ZH");
+    await put({ ...man, cantons: ["ZH", "BE"] });
+    expect((await get("/api/platform/nikah/suggestions?viewer=Bilal")).items.map((s: any) => s.id)).toEqual(["nikah:sample:w1", "nikah:sample:w2"]);
+    expect((await get("/api/platform/nikah/suggestions?viewer=Bilal&anyCanton=true")).total).toBe(4);
+    await put(man);
+
+    // Introductions: wali informed, once per profile, only to the other gender.
+    const message = "Assalamu alaikum, I would like to be introduced.";
+    expect((await ask({ viewer: "Bilal", to: "nikah:sample:w1", message, wali_informed: false })).statusCode).toBe(400);
+    const sent = (await ask({ viewer: "Bilal", to: "nikah:sample:w1", message, wali_informed: true })).json();
+    expect(sent).toMatchObject({ to: "nikah:sample:w1", label: "Sister in ZH", status: "sent" });
+    expect((await ask({ viewer: "Bilal", to: "nikah:sample:w1", message, wali_informed: true })).statusCode).toBe(409);
+    expect((await ask({ viewer: "Bilal", to: "nikah:sample:m1", message, wali_informed: true })).statusCode).toBe(400);
+    expect((await ask({ viewer: "Bilal", to: "nikah:sample:zz", message, wali_informed: true })).statusCode).toBe(404);
+    expect((await get("/api/platform/nikah/suggestions?viewer=Bilal")).items[0].requested).toBe(true);
+    expect(await get("/api/platform/nikah/introductions?viewer=Amina")).toEqual([]);
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/nikah/introductions/${sent.id}?viewer=Amina` })).statusCode).toBe(404);
+    expect((await app.inject({ method: "DELETE", url: `/api/platform/nikah/introductions/${sent.id}?viewer=Bilal` })).json()).toEqual({ ok: true });
+
+    // Deleting the profile deletes the requests too.
+    await ask({ viewer: "Bilal", to: "nikah:sample:w3", message, wali_informed: true });
+    expect((await app.inject({ method: "DELETE", url: "/api/platform/nikah/profile?viewer=Bilal" })).json()).toEqual({ ok: true });
+    expect(await get("/api/platform/nikah/profile?viewer=Bilal")).toEqual({ profile: null });
+    expect(await get("/api/platform/nikah/introductions?viewer=Bilal")).toEqual([]);
+    expect((await get("/api/platform/nikah/profile?viewer=Amina")).profile).toMatchObject({ gender: "woman", wali_relation: "father" });
     own.close();
   });
   it("draws a source's direct links, the explaining ones first", async () => {

@@ -6,15 +6,18 @@ export const PLATFORM = { name: "Noor", nameAr: "نور" };
 
 // The areas of the platform, in the order the proof of concept builds them.
 // `step` is the build step in docs/PLATFORM.md; `to` is set once an area works.
-export const AREAS = [
+export const AREA_IDS = ["knowledge", "find", "learn", "connect", "gather", "nikah"] as const;
+export type AreaId = (typeof AREA_IDS)[number];
+// An area without `to` shows a page saying what it will hold.
+export type Area = { id: AreaId; icon: string; step: number; to: string | null };
+export const AREAS: readonly Area[] = [
   { id: "knowledge", icon: "📖", step: 0, to: "/mihrab" },
   { id: "find", icon: "🧭", step: 2, to: "/find" },
   { id: "learn", icon: "🎓", step: 5, to: "/learn" },
   { id: "connect", icon: "🤝", step: 6, to: "/connect" },
   { id: "gather", icon: "🗓️", step: 4, to: "/gather" },
-  { id: "nikah", icon: "💍", step: 7, to: null },
-] as const;
-export type AreaId = (typeof AREAS)[number]["id"];
+  { id: "nikah", icon: "💍", step: 7, to: "/nikah" },
+];
 
 // The mock sign-in: who is "signed in" in this browser. Nothing is checked and
 // nothing leaves the browser; a password is never kept.

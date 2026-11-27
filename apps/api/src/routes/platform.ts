@@ -19,6 +19,13 @@
 //   GET    /api/platform/endorsements?person=ID    endorsements of one profile
 //   POST   /api/platform/endorsements              endorse a profile
 //   DELETE /api/platform/endorsements/:id?viewer=  remove one's own endorsement
+//   GET    /api/platform/nikah/profile?viewer=     one's own Nikah profile, or null
+//   PUT    /api/platform/nikah/profile             make or change it
+//   DELETE /api/platform/nikah/profile?viewer=     delete it, with every request sent
+//   GET    /api/platform/nikah/suggestions?viewer= sample profiles that fit one's wishes
+//   GET    /api/platform/nikah/introductions?viewer= requests one has sent
+//   POST   /api/platform/nikah/introductions       ask for an introduction
+//   DELETE /api/platform/nikah/introductions/:id?viewer= withdraw a request
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LANGS } from "../../../../packages/shared/src/mihrab.js";
@@ -28,6 +35,8 @@ import type { PlatformCommunity } from "../services/platformCommunity.js";
 import type { PlatformEvents } from "../services/platformEvents.js";
 import type { PlatformLearning } from "../services/platformLearning.js";
 import type { PlatformPeople } from "../services/platformPeople.js";
+import type { PlatformNikah } from "../services/platformNikah.js";
+import { IntroductionSchema, NikahProfileSchema } from "../../../../packages/shared/src/nikah.js";
 import { AYAH_ACTIONS } from "../../../../packages/shared/src/learning.js";
 
 const IdsSchema = z
@@ -76,7 +85,30 @@ export function registerPlatformRoutes(
   events?: PlatformEvents,
   learning?: PlatformLearning,
   people?: PlatformPeople,
+  nikah?: PlatformNikah,
 ) {
+  const needNikah = () => {
+    assert(nikah, "The Nikah area is not available on this server", 501);
+    return nikah;
+  };
+  const flag = (v: unknown) => v === "true" || v === "1";
+  const langOf = (q: any) => z.enum(LANGS).catch("en").parse(q?.lang);
+  app.get("/api/platform/nikah/profile", async (req: any) => ({ profile: await needNikah().profile(Viewer.parse(req.query?.viewer)) }));
+  app.put("/api/platform/nikah/profile", async (req) => ({ profile: await needNikah().save(NikahProfileSchema.parse(req.body)) }));
+  app.delete("/api/platform/nikah/profile", async (req: any) => {
+    await needNikah().remove(Viewer.parse(req.query?.viewer));
+    return { ok: true };
+  });
+  app.get("/api/platform/nikah/suggestions", async (req: any) => {
+    const items = await needNikah().suggestions(Viewer.parse(req.query?.viewer), langOf(req.query), { anyCanton: flag(req.query?.anyCanton), sharedLanguage: flag(req.query?.sharedLanguage) });
+    return { items, total: items.length };
+  });
+  app.get("/api/platform/nikah/introductions", async (req: any) => needNikah().introductions(Viewer.parse(req.query?.viewer), langOf(req.query)));
+  app.post("/api/platform/nikah/introductions", async (req: any) => needNikah().introduce(IntroductionSchema.parse(req.body), langOf(req.query)));
+  app.delete("/api/platform/nikah/introductions/:id", async (req: any) => {
+    await needNikah().withdraw(String(req.params.id), Viewer.parse(req.query?.viewer));
+    return { ok: true };
+  });
   const needPeople = () => {
     assert(people, "Profiles are not available on this server", 501);
     return people;

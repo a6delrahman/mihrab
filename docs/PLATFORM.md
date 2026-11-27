@@ -72,6 +72,11 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 2026-11-27 | Sample profiles have a first name, an initial and a city; no contact     | An invented profile must not resemble or reach a real person.                                          |
 | 2026-11-27 | A profile shows postcode and city only, never a street address           | People's homes stay private. The postcode is enough for distance.                                      |
 | 2026-11-27 | Contact happens by the person's own email or phone; the platform sends nothing | No messaging system to moderate while the team is one person.                                     |
+| 2026-11-27 | Nikah shows sample profiles only; a member's own profile is never shown to anyone | The riskiest area. A proof of concept must not become a real matchmaking service by accident.     |
+| 2026-11-27 | No photos and no names in Nikah; others see age, canton and what is written | Privacy and modesty, and less material for scams.                                                      |
+| 2026-11-27 | A woman names her wali; every introduction request confirms the family knows | Introductions go through the family, as the principles promise.                                       |
+| 2026-11-27 | Introductions instead of chat; contact is shared only when both sides agree | No private messaging between strangers to moderate.                                                    |
+| 2026-11-27 | Nikah is for people of 18 and over, and is entered through a page of its rules | Adults only, and everyone sees what the area is for before using it.                                   |
 
 ### Still open
 
@@ -90,7 +95,7 @@ Example: a mosque association is an Organization that runs a Place, hosts Events
 | 4    | Gather: events                                    | Done (16 Nov 2026)  |
 | 5    | Learn, and Qur'an memorization                    | Done (16 Nov 2026)  |
 | 6    | Connect: teachers                                 | Done (27 Nov 2026)  |
-| 7    | Nikah, with sample profiles only                  | Next                |
+| 7    | Nikah, with sample profiles only                  | Done (27 Nov 2026)  |
 
 Rules for every step:
 
@@ -119,6 +124,9 @@ Rules for every step:
 | Teacher and student profiles   | Eight invented samples, labelled and not contactable. Profiles a member makes are real and stored, with the contact they choose to give. Anyone on this computer can make one. | Verified identity. Teachers of children checked (a Swiss criminal record extract for work with children, references). Profiles reviewed before they go public. |
 | Endorsements                   | Stored under the mock sign-in's name. One per member and profile.                                                       | Tied to verified accounts; endorsements from institutions, which carry more weight.               |
 | Booking and paying a teacher   | Not built.                                                                                                              | Scheduling, payment, and reviews after a booked lesson.                                           |
+| Nikah profiles                 | Ten invented samples, labelled. A member's own profile is stored but shown to nobody.                                    | Verified identity and age, checked by a person before a profile goes live. Women's profiles visible only to verified men, and the reverse. |
+| Introduction requests          | Stored, never answered. Samples cannot reply.                                                                           | Sent to the wali or family first; accepted or declined; contact shared only after both agree.      |
+| Safety in Nikah                | A list of warning signs.                                                                                                | Reporting and blocking, a moderation team, scam detection, and the option to hide a profile at once. |
 | Mosque and expert directory    | Real Swiss data.                                                                                                        | The same, with listings that mosques can claim and correct.                                      |
 | Areas marked "Planned"         | A page that says what the area will hold.                                                                               | Built.                                                                                           |
 
@@ -293,6 +301,34 @@ Storage: records of kind `platformPerson` and `platformEndorsement` in the `plat
 | `DELETE /api/platform/endorsements/:id?viewer=`    | Remove one's own endorsement                     |
 
 Not built: editing a profile, a photo, messaging inside the platform, booking and paying for lessons, linking a teacher to an organisation in the directory, and any check of who a person is.
+
+## Step 7: what was built
+
+The Nikah area, at `/nikah`. Code is in `apps/web/src/platform/Nikah.tsx`, `packages/shared/src/nikah.ts`, `apps/api/src/services/platformNikah.ts` and `apps/api/src/services/sampleNikah.ts`.
+
+- **The rules first.** The area opens on a page that says what it is for and how it works: for marriage only, with the family involved, private, introductions instead of chat. To continue, a person ticks that they are 18 or older, that they seek marriage and will involve their family, and that every profile here is a sample. The choice is kept in the browser.
+- **My profile.** Gender, year of birth (adults only), canton, marital status, children, languages, about me, what I am looking for, and who they hope to meet (age range and cantons). A woman names her wali (father, brother, uncle and so on); for a man it is optional. The wali's name is never shown. The profile can be changed or deleted; deleting it also deletes every request sent.
+- **Suggestions.** Only sample profiles of the other gender, within the age range and cantons chosen, those sharing a language first. Each shows "Sister in ZH, 28" or "Brother in BE, 31", marital status, children, the wali's relation, languages, and what the person wrote. No names and no photos.
+- **Introduction requests.** A short message, and a box confirming that the wali or family knows. One request for each profile. Requests are listed under My requests, where they can be withdrawn; samples never answer.
+- **Safety.** Every page lists warning signs: never send money or documents, meet first with the family in a public place, beware of pressure or secrecy.
+
+Storage: one record of kind `platformNikahProfile` for each person and one `platformNikahIntro` for each request, in the `platform` scope.
+
+| API                                                    | Does                                                |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| `GET /api/platform/nikah/profile?viewer=`              | One's own profile, or null                          |
+| `PUT /api/platform/nikah/profile`                      | Make or change it                                   |
+| `DELETE /api/platform/nikah/profile?viewer=`           | Delete it, with every request sent                  |
+| `GET /api/platform/nikah/suggestions?viewer=&anyCanton=&sharedLanguage=` | Sample profiles that fit one's wishes |
+| `GET /api/platform/nikah/introductions?viewer=`        | Requests sent                                       |
+| `POST /api/platform/nikah/introductions`               | Ask for an introduction                             |
+| `DELETE /api/platform/nikah/introductions/:id?viewer=` | Withdraw a request                                  |
+
+Not built, and needed before any real use: identity and age checks, a review of every profile by a person, answering requests, involving the wali by contact, reporting and blocking, and moderation. The production plan keeps Nikah last, and possibly under its own brand.
+
+## The proof of concept is complete
+
+All seven steps are built: Knowledge (Mihrab), Home and sign-in, Find, reviews and member places, Gather, Learn, Connect and Nikah. Everything runs on one computer in Helix Foundry, for one person. The next decisions are in the open questions above: the umbrella name, the legal form, and the stack and hosting for the production build.
 
 ## Notes for the production build
 

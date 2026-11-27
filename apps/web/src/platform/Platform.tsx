@@ -15,6 +15,7 @@ import { Find } from "./Find";
 import { ComingUp, Gather } from "./Gather";
 import { DueToday, Learn } from "./Learn";
 import { Connect } from "./Connect";
+import { Nikah } from "./Nikah";
 import "../styles/mihrab-theme.css";
 import "../mihrab/mihrab.css";
 import "./platform.css";
@@ -440,11 +441,11 @@ function AreaPage() {
   );
 }
 
-export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" | "find" | "gather" | "learn" | "connect" }) {
+export default function Platform({ page }: { page: "welcome" | "login" | "register" | "home" | "area" | "find" | "gather" | "learn" | "connect" | "nikah" }) {
   if (page === "welcome") return <Welcome />;
   if (page === "login" || page === "register") {
     if (readSession()) return <Navigate to="/home" replace />;
     return <Frame page={page}>{({ t }) => <AuthForm mode={page} t={t} />}</Frame>;
   }
-  return <RequireSession>{page === "home" ? <Home /> : page === "find" ? <Find /> : page === "gather" ? <Gather /> : page === "learn" ? <Learn /> : page === "connect" ? <Connect /> : <AreaPage />}</RequireSession>;
+  return <RequireSession>{page === "home" ? <Home /> : page === "find" ? <Find /> : page === "gather" ? <Gather /> : page === "learn" ? <Learn /> : page === "connect" ? <Connect /> : page === "nikah" ? <Nikah /> : <AreaPage />}</RequireSession>;
 }

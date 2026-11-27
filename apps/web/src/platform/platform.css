@@ -1547,3 +1547,152 @@
   padding: 0;
   margin-block-end: 6px;
 }
+
+/* ---------- Nikah ---------- */
+.pf-nikah {
+  display: grid;
+  gap: 14px;
+}
+.pf-nikah__hero {
+  padding-block: 20px 8px;
+}
+.pf-nikah__agree {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 640px;
+  margin-block-start: 8px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+}
+.pf-nikah__agree .pf-btn {
+  margin-block-start: 6px;
+}
+.pf-nikahform {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-surface);
+}
+.pf-root .pf-nikahform h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.pf-root .pf-nikahform header p {
+  margin: 4px 0 0;
+}
+.pf-nikahform .pf-actions {
+  justify-content: flex-start;
+  margin: 0;
+}
+.pf-agerange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.pf-root .pf-agerange select,
+.pf-root .pf-nikahform .pf-field select {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mihrab-border);
+  background: var(--mihrab-bg);
+  color: var(--mihrab-text);
+}
+.pf-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mihrab-primary);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.pf-nikahgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+.pf-nikahcard {
+  cursor: default;
+}
+.pf-nikahcard h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pf-nikahcard .pf-avatar {
+  width: 38px;
+  height: 38px;
+  color: var(--mihrab-primary);
+}
+.pf-shared {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--mihrab-primary-soft);
+  color: var(--mihrab-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.pf-nikahcard__text {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.pf-nikahcard__text dt {
+  margin-block-start: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--mihrab-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pf-nikahcard__text dd {
+  margin: 0;
+}
+.pf-nikahcard .pf-actions {
+  justify-content: flex-start;
+  margin: 4px 0 0;
+}
+.pf-requests {
+  display: grid;
+  gap: 10px;
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-requests .pf-place {
+  cursor: default;
+}
+.pf-requests .pf-actions {
+  justify-content: space-between;
+  margin: 0;
+}
+.pf-safety {
+  max-width: 760px;
+  margin-block-start: 10px;
+}
+.pf-safety ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+@media (max-width: 640px) {
+  .pf-nikahgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-nikahform {
+    padding: 16px;
+  }
+}
+.pf-nikahcard .mh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

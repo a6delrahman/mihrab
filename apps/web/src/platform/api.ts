@@ -1,6 +1,7 @@
 // Calls for what members add: reviews, and places missing from the map.
 import type { Endorsement, EndorsementInput, Person, PersonInput, EventCategory, EventInput, MemberPlace, MemberPlaceInput, PlatformEvent, Review, ReviewInput, ReviewList, ReviewSummary } from "../../../../packages/shared/src/platform";
 import type { AyahAction, LearnProgress } from "../../../../packages/shared/src/learning";
+import type { Introduction, IntroductionInput, NikahCard, NikahProfile, NikahProfileInput } from "../../../../packages/shared/src/nikah";
 import { json, send } from "../mihrab/api";
 
 export const fetchReviews = (subjectId: string) => fetch(`/api/platform/reviews?subject=${encodeURIComponent(subjectId)}`).then((r) => json<ReviewList>(r));
@@ -53,3 +54,19 @@ export const fetchEndorsements = (person: string) => fetch(`/api/platform/endors
 export const addEndorsement = (e: EndorsementInput) => send("/api/platform/endorsements", "POST", e).then((r) => json<Endorsement>(r));
 export const removeEndorsement = (id: string, viewer: string) =>
   send(`/api/platform/endorsements/${encodeURIComponent(id)}?viewer=${encodeURIComponent(viewer)}`, "DELETE").then((r) => json<{ ok: true }>(r));
+
+// ---------- Nikah ----------
+export const fetchNikahProfile = (viewer: string) => fetch(`/api/platform/nikah/profile?viewer=${encodeURIComponent(viewer)}`).then((r) => json<{ profile: NikahProfile | null }>(r));
+export const saveNikahProfile = (profile: NikahProfileInput) => send("/api/platform/nikah/profile", "PUT", profile).then((r) => json<{ profile: NikahProfile }>(r));
+export const deleteNikahProfile = (viewer: string) => send(`/api/platform/nikah/profile?viewer=${encodeURIComponent(viewer)}`, "DELETE").then((r) => json<{ ok: true }>(r));
+export function fetchSuggestions(viewer: string, lang: string, opts: { anyCanton: boolean; sharedLanguage: boolean }) {
+  const p = new URLSearchParams({ viewer, lang });
+  if (opts.anyCanton) p.set("anyCanton", "true");
+  if (opts.sharedLanguage) p.set("sharedLanguage", "true");
+  return fetch(`/api/platform/nikah/suggestions?${p}`).then((r) => json<{ items: NikahCard[]; total: number }>(r));
+}
+export const fetchIntroductions = (viewer: string, lang: string) =>
+  fetch(`/api/platform/nikah/introductions?viewer=${encodeURIComponent(viewer)}&lang=${lang}`).then((r) => json<Introduction[]>(r));
+export const askIntroduction = (i: IntroductionInput, lang: string) => send(`/api/platform/nikah/introductions?lang=${lang}`, "POST", i).then((r) => json<Introduction>(r));
+export const withdrawIntroduction = (id: string, viewer: string) =>
+  send(`/api/platform/nikah/introductions/${encodeURIComponent(id)}?viewer=${encodeURIComponent(viewer)}`, "DELETE").then((r) => json<{ ok: true }>(r));
